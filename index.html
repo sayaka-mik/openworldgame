@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dawn Basin — Open-World 3D Adventure</title>
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="game-root">
+    <canvas id="game-canvas"></canvas>
+
+    <!-- HUD Layer -->
+    <div id="hud">
+      <!-- Top Left: Player Status & Farming Summary -->
+      <div class="hud-panel player-status">
+        <div class="status-header">
+          <div class="level-group">
+            <span class="level-badge" id="hud-level">LV. 1</span>
+            <span class="wl-badge" id="hud-wl">WL 0</span>
+          </div>
+          <span class="xp-display" id="hud-xp">보유 XP 0</span>
+        </div>
+
+        <div class="level-xp-track">
+          <div class="level-xp-fill" id="hud-lv-xp-fill"></div>
+        </div>
+        <div class="level-xp-meta">
+          <span id="hud-lv-xp-text">다음 레벨 0 / 180</span>
+          <span id="hud-atk-text">ATK 20</span>
+        </div>
+
+        <div class="bar-row">
+          <span class="bar-label">HP</span>
+          <div class="bar-track hp-track">
+            <div class="bar-fill hp-fill" id="hud-hp-fill"></div>
+          </div>
+          <span class="bar-value" id="hud-hp-text">100 / 100</span>
+        </div>
+
+        <div class="bar-row">
+          <span class="bar-label">ST</span>
+          <div class="bar-track st-track">
+            <div class="bar-fill st-fill" id="hud-st-fill"></div>
+          </div>
+          <span class="bar-value" id="hud-st-text">100 / 100</span>
+        </div>
+
+        <div class="buff-strip" id="hud-buffs"></div>
+
+        <div class="mat-strip" id="hud-mats">
+          <span>결정 <strong id="hud-mat-crystal">0</strong></span>
+          <span>표식 <strong id="hud-mat-mark">0</strong></span>
+          <span>핵 <strong id="hud-mat-core">0</strong></span>
+          <span>처치 <strong id="hud-mat-kills">0</strong></span>
+        </div>
+      </div>
+
+      <!-- Top Center: Compass, Boss Bar & Zone Banner -->
+      <div class="top-center">
+        <div class="compass-bar" id="hud-compass">
+          <div class="compass-track" id="hud-compass-track"></div>
+          <div class="compass-caret"></div>
+        </div>
+
+        <div class="boss-bar hidden" id="boss-bar">
+          <div class="boss-header">
+            <span class="boss-name" id="boss-name">Lv.8 절벽의 수호자</span>
+            <span class="boss-hp-num" id="boss-hp-num">483 / 483</span>
+          </div>
+          <div class="boss-track">
+            <div class="boss-fill" id="boss-hp-fill"></div>
+          </div>
+        </div>
+
+        <div class="zone-banner" id="zone-banner">
+          <div class="zone-banner-sub" id="zone-banner-sub">여명의 분지</div>
+          <div class="zone-banner-title" id="zone-banner-title">여명의 화톳불</div>
+        </div>
+      </div>
+
+      <!-- Top Right: Controls Legend -->
+      <div class="hud-panel controls-panel">
+        <div><span class="keycap">WASD</span> 이동 · <span class="keycap">Space</span> 점프 · <span class="keycap">RMB</span> 구르기</div>
+        <div><span class="keycap">LMB</span> 평타 · <span class="keycap">1</span> <span class="keycap">2</span> <span class="keycap">E</span> 스킬 · <span class="keycap">Q</span> 심판</div>
+        <div><span class="keycap">F</span> 화톳불/상자 · <span class="keycap">M</span> 지도 · <span class="keycap">B</span> BGM · <span class="keycap">F3</span> 디버그</div>
+        <div class="bgm-status" id="hud-bgm-status">♪ BGM 대기 (클릭 시작)</div>
+      </div>
+
+      <!-- Center Reticle & Floating Notifications -->
+      <div class="reticle" id="hud-reticle"></div>
+      <div class="toast-stack" id="toast-stack"></div>
+
+      <!-- Pointer Lock Banner -->
+      <div class="pointer-lock-banner" id="pointer-lock-banner">
+        <div class="pl-title">화면을 클릭해 모험 시작 (시점 고정)</div>
+        <div class="pl-sub">마우스 시점 회전 · 우클릭 구르기 · 화톳불(F)에서 스킬 성장·E 숏컷 설정</div>
+      </div>
+
+      <!-- Bottom Center: Interaction Prompt & 4-Skill Action Bar -->
+      <div class="bottom-center">
+        <div class="interact-prompt hidden" id="interact-prompt">
+          <span class="keycap">F</span>
+          <span id="interact-prompt-text">화톳불 — 스킬 성장 / 돌파 / 월드 등급</span>
+        </div>
+
+        <div class="skill-bar" id="skill-bar">
+          <div class="skill-slot" data-hotkey="1" id="slot-key-1">
+            <div class="skill-key">1</div>
+            <div class="skill-lv" id="slot-key-1-lv">Lv.1</div>
+            <div class="skill-glyph" id="slot-key-1-glyph">◈</div>
+            <div class="skill-name" id="slot-key-1-name">청수의 막간</div>
+            <div class="skill-cd-overlay hidden" id="slot-key-1-cd">
+              <span class="skill-cd-text" id="slot-key-1-cd-text">14</span>
+            </div>
+          </div>
+
+          <div class="skill-slot" data-hotkey="2" id="slot-key-2">
+            <div class="skill-key">2</div>
+            <div class="skill-lv" id="slot-key-2-lv">Lv.1</div>
+            <div class="skill-glyph" id="slot-key-2-glyph">❖</div>
+            <div class="skill-name" id="slot-key-2-name">심홍의 갈채</div>
+            <div class="skill-cd-overlay hidden" id="slot-key-2-cd">
+              <span class="skill-cd-text" id="slot-key-2-cd-text">20</span>
+            </div>
+          </div>
+
+          <div class="skill-slot e-shortcut-slot" data-hotkey="E" id="slot-key-E">
+            <div class="skill-key e-key">E</div>
+            <div class="skill-lv" id="slot-key-E-lv">Lv.1</div>
+            <div class="skill-glyph" id="slot-key-E-glyph">✦</div>
+            <div class="skill-name" id="slot-key-E-name">섬광 재단</div>
+            <div class="skill-cd-overlay hidden" id="slot-key-E-cd">
+              <span class="skill-cd-text" id="slot-key-E-cd-text">10</span>
+            </div>
+          </div>
+
+          <div class="skill-slot ultimate-slot" data-hotkey="Q" id="slot-key-Q">
+            <div class="ult-energy-fill" id="slot-judgment-energy-fill"></div>
+            <div class="skill-key">Q</div>
+            <div class="skill-lv" id="slot-key-Q-lv">Lv.1</div>
+            <div class="skill-glyph glyph-judgment" id="slot-key-Q-glyph">⬡</div>
+            <div class="skill-name" id="slot-key-Q-name">단층의 심판</div>
+            <div class="ult-energy-text" id="slot-judgment-energy-text">0 / 100</div>
+            <div class="skill-cd-overlay hidden" id="slot-key-Q-cd">
+              <span class="skill-cd-text" id="slot-key-Q-cd-text">3</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Death / Respawn Vignette -->
+      <div class="death-overlay hidden" id="death-overlay">
+        <div class="death-title">쓰러졌습니다</div>
+        <div class="death-sub">여명의 화톳불에서 다시 일어납니다...</div>
+      </div>
+    </div>
+
+    <!-- Bonfire Growth / Ascension / World Level Modal -->
+    <div class="modal-backdrop hidden" id="stat-modal">
+      <div class="stat-card">
+        <div class="stat-card-header">
+          <div>
+            <div class="stat-eyebrow">화톳불 휴식 · 체력 회복 &amp; 필드/보스 재정비</div>
+            <h2 class="stat-title">스킬 성장 · 돌파 · 월드 등급</h2>
+          </div>
+          <button class="close-btn" id="stat-close-btn" type="button">닫기 (ESC / F)</button>
+        </div>
+
+        <div class="stat-summary-bar">
+          <div class="summary-item">
+            <span class="summary-label">캐릭터 레벨 (자동 성장)</span>
+            <strong id="modal-char-level">Lv.1</strong>
+            <span class="summary-sub" id="modal-char-stats">MaxHP 100 · BaseATK 20</span>
+          </div>
+          <div class="summary-item">
+            <span class="summary-label">보유 스킬 강화 XP</span>
+            <strong id="modal-xp">0 XP</strong>
+            <span class="summary-sub" id="modal-next-lv">다음 레벨: 0 / 180 XP</span>
+          </div>
+          <div class="summary-item">
+            <span class="summary-label">돌파 / 월드 등급</span>
+            <strong id="modal-rank-wl">Rank 0 · WL 0</strong>
+            <span class="summary-sub" id="modal-cap-info">개별 Lv.3 · 총합 4 / 7</span>
+          </div>
+        </div>
+
+        <div class="modal-columns">
+          <!-- Left: 4 Skills Upgrade + Free Reset -->
+          <div class="modal-col-left">
+            <div class="section-head">
+              <h3>스킬 강화</h3>
+              <button class="secondary-btn compact-btn" id="modal-reset-skills-btn" type="button">
+                스킬 포인트 무료 초기화
+              </button>
+            </div>
+            <div class="skill-upgrade-list" id="modal-skill-list"></div>
+          </div>
+
+          <!-- Right: Ascension Rank + World Level + Actions -->
+          <div class="modal-col-right">
+            <div class="panel-box">
+              <div class="section-head">
+                <h3>돌파 (Rank 0 → 3)</h3>
+                <span class="rank-pill" id="modal-rank-badge">Rank 0</span>
+              </div>
+              <div class="inv-grid" id="modal-inv-grid"></div>
+              <div class="ascend-req-box" id="modal-ascend-req"></div>
+              <button class="primary-btn" id="modal-ascend-btn" type="button">돌파 실행</button>
+            </div>
+
+            <div class="panel-box">
+              <div class="section-head">
+                <h3>월드 등급</h3>
+                <span class="wl-pill" id="modal-wl-badge">WL 0</span>
+              </div>
+              <p class="wl-desc" id="modal-wl-desc">
+                현재 적 레벨 +0 · XP 및 드랍량 100%
+              </p>
+              <button class="accent-btn" id="modal-wl-up-btn" type="button">
+                월드 등급 올리기 (+1)
+              </button>
+            </div>
+
+            <div class="modal-footer-actions">
+              <button class="secondary-btn" id="modal-rest-btn" type="button">화톳불 재휴식 (적·보스 리스폰)</button>
+              <button class="danger-btn" id="modal-reset-save-btn" type="button">저장 초기화</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- M-key 2D World Map Modal -->
+    <div class="modal-backdrop hidden" id="world-map-modal">
+      <div class="map-card">
+        <div class="stat-card-header">
+          <div>
+            <div class="stat-eyebrow">대륙 동부 들판 1차 슬라이스 · 1,600 × 1,600 u (10×10 청크)</div>
+            <h2 class="stat-title">월드 지도 [M]</h2>
+          </div>
+          <button class="close-btn" id="map-close-btn" type="button">닫기 (M / ESC)</button>
+        </div>
+
+        <div class="map-layout">
+          <div class="map-canvas-wrap">
+            <canvas id="world-map-canvas" width="600" height="600"></canvas>
+          </div>
+          <div class="map-sidebar">
+            <div class="map-coords" id="map-player-coords">현재 위치: (0, 320)</div>
+            <div class="map-legend">
+              <div><span class="dot dot-bonfire"></span> 발견한 화톳불 (클릭해 빠른 이동)</div>
+              <div><span class="dot dot-pond"></span> 안개 얕은 연못 (전용 BGM)</div>
+              <div><span class="dot dot-camp"></span> 야영지 / 유적 / 전망대</div>
+              <div><span class="dot dot-boss"></span> 북부 성채 엘리트 보스</div>
+            </div>
+            <h3 class="map-subhead">화톳불 빠른 이동</h3>
+            <div class="map-bonfire-list" id="map-bonfire-list"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- F3 Debug Overlay -->
+    <div class="debug-overlay hidden" id="debug-overlay">
+      <div class="debug-title">DEBUG [F3]</div>
+      <pre id="debug-content"></pre>
+    </div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

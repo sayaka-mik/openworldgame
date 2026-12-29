@@ -1,0 +1,746 @@
+import * as THREE from 'three';
+import { SKILL_ENERGY_CONFIG, WORLD_CONFIG } from './config/constants.js';
+import { getPalette } from './config/palettes.js';
+import { TerrainEngine } from './engine/terrain.js';
+import { CollisionSystem } from './engine/collision.js';
+import { AdventureCamera } from './engine/camera.js';
+import { VFXManager } from './engine/vfx.js';
+import { SaveSystem } from './engine/saveSystem.js';
+import { AudioManager } from './engine/audio.js';
+import { RegionManager } from './engine/regionManager.js';
+import { PropFactory } from './world/propFactory.js';
+import { ACTIVE_WORLD_MACRO } from './world/worldRegistry.js';
+import { MATERIAL_LABELS, PlayerStats, SKILL_META } from './gameplay/stats.js';
+import { SkillSystem } from './gameplay/skills.js';
+import { Player } from './gameplay/player.js';
+import { InteractableManager } from './gameplay/interactables.js';
+import { SlimeEnemy } from './gameplay/enemies/slime.js';
+import { RaiderEnemy } from './gameplay/enemies/raider.js';
+import { ShamanEnemy } from './gameplay/enemies/shaman.js';
+import { BossWardenEnemy } from './gameplay/enemies/bossWarden.js';
+import { HUD } from './ui/hud.js';
+import { StatModal } from './ui/statModal.js';
+import { WorldMapModal } from './ui/worldMapModal.js';
+import { DebugOverlay } from './ui/debugOverlay.js';
+
+const ENEMY_FACTORIES = {
+  slime: (cfg, deps) => new SlimeEnemy(cfg, deps),
+  raider: (cfg, deps) => new RaiderEnemy(cfg, deps),
+  shaman: (cfg, deps) => new ShamanEnemy(cfg, deps),
+  boss_warden: (cfg, deps) => new BossWardenEnemy(cfg, deps),
+};
+
+class GameApp {
+  constructor() {
+    this.canvas = document.getElementById('game-canvas');
+    this.bgmStatusEl = document.getElementById('hud-bgm-status');
+    this.saveSystem = new SaveSystem();
+    const saved = this.saveSystem.load();
+    this.macro = ACTIVE_WORLD_MACRO;
+
+    // 1. Renderer, Scene, Wide-Horizon FogExp2 & Floating Origin Root
+    const palette = getPalette(this.macro.palette);
+    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.04;
+
+    this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color(palette.sky);
+    this.scene.fog = new THREE.FogExp2(palette.fogColor, palette.fogDensity);
+
+    // Floating Origin container: gameplay stays 64-bit world space; GPU always renders near (0,0,0)!
+    this.worldRoot = new THREE.Group();
+    this.scene.add(this.worldRoot);
+    this.renderOrigin = { x: 0, z: 0 };
+
+    this.camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.25, 1200);
+    this._setupLights(palette);
+
+    // 2. Core World, Terrain Synthesizer, Audio & Engine Systems
+    this.terrain = new TerrainEngine();
+    this.collision = new CollisionSystem(this.terrain);
+    this.propFactory = new PropFactory();
+    this.vfx = new VFXManager(this.worldRoot, this.terrain);
+    this.cameraController = new AdventureCamera(this.camera, this.canvas, this.terrain);
+    this.audio = new AudioManager();
+
+    this.interactables = new InteractableManager(this.worldRoot, this.terrain);
+    const defaultBonfires = (this.macro.pois || [])
+      .filter((p) => p.bonfire?.discoveredByDefault)
+      .map((p) => p.bonfire.id);
+    this.interactables.loadState(saved, defaultBonfires);
+
+    // 3. Stats, Skills & Chunked Macro World Manager
+    this.stats = new PlayerStats(saved?.stats);
+    this.skillSystem = new SkillSystem({
+      scene: this.worldRoot,
+      terrain: this.terrain,
+      collision: this.collision,
+      stats: this.stats,
+      vfx: this.vfx,
+      cameraController: this.cameraController,
+    });
+
+    this.enemies = [];
+    this.chunkEnemies = new Map();
+    this.poiMarkers = [];
+
+    this.regionManager = new RegionManager(
+      this.worldRoot,
+      this.terrain,
+      this.collision,
+      this.propFactory,
+      {
+        onChunkLoaded: (chunkKey, pois, palKey) => this._onChunkLoaded(chunkKey, pois, palKey),
+        onChunkUnloaded: (chunkKey) => this._onChunkUnloaded(chunkKey),
+      }
+    );
+    this.regionManager.initMacroWorld(this.macro);
+
+    this.player = new Player(
+      this.worldRoot,
+      this.terrain,
+      this.collision,
+      this.stats,
+      this.vfx,
+      this.cameraController
+    );
+    this.player.setSkillSystem(this.skillSystem);
+
+    // Starting hub: Central River Town Bonfire
+    const startBonfire = this._findInitialBonfire();
+    this.initialSpawn = startBonfire
+      ? { x: startBonfire.x, z: startBonfire.z + 5.5 }
+      : { x: 0, z: 325.5 };
+
+    this._snapFloatingOrigin(this.initialSpawn.x, this.initialSpawn.z);
+    this.regionManager.updateStreaming(this.initialSpawn.x, this.initialSpawn.z, true);
+    this.player.respawnAt(this.initialSpawn.x, this.initialSpawn.z);
+    this.player.setSpawnPoint(this.initialSpawn.x, this.initialSpawn.z);
+
+    // 4. UI Systems (HUD, Bonfire Modal, M-key 2D World Map, F3 Debug)
+    this.hud = new HUD();
+
+    this.statModal = new StatModal(this.stats, {
+      onOpenChange: () => this._syncModalState(),
+      onSkillUpgraded: (key, newLv) => {
+        this._persistState();
+        this.hud.showToast(`${SKILL_META[key].name} Lv.${newLv} 강화 완료!`, 'xp');
+      },
+      onESkillChanged: (key) => {
+        this._persistState();
+        this.hud.showToast(`E 스킬 숏컷 등록: ${SKILL_META[key].name}`, 'dodge');
+      },
+      onSkillsReset: (refunded) => {
+        this._persistState();
+        this.hud.showToast(`스킬 포인트 초기화 완료 (+${refunded} XP 환급)`, 'xp');
+      },
+      onAscended: (newRank, config) => {
+        this._persistState();
+        this.vfx.spawnHealBurst(this.player.position, 0xf2d179, 0xfff6cc, 22);
+        this.hud.showToast(
+          `돌파 성공! ${config.label} (개별 Lv.${config.maxSingle} / 총합 ${config.maxTotal})`,
+          'xp'
+        );
+      },
+      onWorldLevelUp: (newWl) => {
+        for (const enemy of this.enemies) {
+          enemy.resetForBonfire(newWl);
+        }
+        this._persistState();
+        this.hud.showToast(
+          `월드 등급 WL ${newWl} 상승! (적 Lv +${this.stats.enemyLevelBonus}, 보상 ${Math.round(this.stats.rewardMultiplier * 100)}%)`,
+          'xp'
+        );
+      },
+      onRest: () => {
+        this._restAtCurrentBonfire(true);
+      },
+      onResetSave: () => {
+        this._resetProgress();
+      },
+    });
+
+    this.worldMapModal = new WorldMapModal(this.macro, this.terrain, {
+      onOpenChange: () => this._syncModalState(),
+      onFastTravel: (bonfire) => this._fastTravelTo(bonfire),
+    });
+
+    this.debugOverlay = new DebugOverlay((visible) => {
+      this.regionManager.setDebugAnchorsVisible(visible);
+    });
+
+    this.cameraController.onLockChange = (locked) => {
+      if (locked) this.audio.unlockAndStart();
+      this.hud.setPointerLocked(locked, this._isAnyModalOpen());
+    };
+    this.hud.setPointerLocked(false, false);
+
+    // 5. Input & Loop State
+    this.input = { forward: false, backward: false, left: false, right: false };
+    this.activeBonfire = startBonfire ? { position: new THREE.Vector3(startBonfire.x, 0, startBonfire.z) } : null;
+    this.deathRespawnTimer = 0;
+    this.clock = new THREE.Clock();
+    this.elapsedTime = 0;
+
+    this._bindInputs();
+    this._collectPoiMarkers();
+
+    window.__GAME__ = this;
+    this._animate();
+  }
+
+  _isAnyModalOpen() {
+    return this.statModal.isOpen || this.worldMapModal.isOpen;
+  }
+
+  _syncModalState() {
+    const open = this._isAnyModalOpen();
+    this.cameraController.setModalOpen(open);
+    this.hud.setPointerLocked(this.cameraController.isLocked, open);
+  }
+
+  _snapFloatingOrigin(wx, wz) {
+    this.renderOrigin.x = Math.round(wx);
+    this.renderOrigin.z = Math.round(wz);
+    this.worldRoot.position.set(-this.renderOrigin.x, 0, -this.renderOrigin.z);
+    this.cameraController.setRenderOrigin(this.renderOrigin.x, this.renderOrigin.z);
+  }
+
+  _updateFloatingOrigin() {
+    const dx = this.player.position.x - this.renderOrigin.x;
+    const dz = this.player.position.z - this.renderOrigin.z;
+    if (Math.hypot(dx, dz) > WORLD_CONFIG.FLOATING_ORIGIN_THRESHOLD) {
+      this._snapFloatingOrigin(this.player.position.x, this.player.position.z);
+    }
+  }
+
+  _setupLights(palette) {
+    const ambient = new THREE.AmbientLight(palette.ambientLight, palette.ambientIntensity);
+    this.scene.add(ambient);
+
+    const hemi = new THREE.HemisphereLight(palette.hemiSky, palette.hemiGround, palette.hemiIntensity);
+    this.scene.add(hemi);
+
+    this.sunLight = new THREE.DirectionalLight(palette.sunColor, palette.sunIntensity);
+    this.sunLight.position.set(48, 76, 40);
+    this.sunLight.castShadow = true;
+    this.sunLight.shadow.mapSize.set(2048, 2048);
+    this.sunLight.shadow.camera.near = 5;
+    this.sunLight.shadow.camera.far = 220;
+    const d = 68;
+    this.sunLight.shadow.camera.left = -d;
+    this.sunLight.shadow.camera.right = d;
+    this.sunLight.shadow.camera.top = d;
+    this.sunLight.shadow.camera.bottom = -d;
+    this.sunLight.shadow.bias = -0.0005;
+    this.scene.add(this.sunLight);
+    this.scene.add(this.sunLight.target);
+  }
+
+  _onChunkLoaded(chunkKey, pois, paletteKey) {
+    this.interactables.spawnForChunkPois(chunkKey, pois, paletteKey);
+
+    const spawned = [];
+    const deps = {
+      scene: this.worldRoot,
+      terrain: this.terrain,
+      collision: this.collision,
+      vfx: this.vfx,
+      camera: this.camera,
+      cameraController: this.cameraController,
+      worldLevel: this.stats.worldLevel,
+    };
+
+    for (const poi of pois || []) {
+      for (const enc of poi.encounters || []) {
+        for (let idx = 0; idx < (enc.enemies || []).length; idx++) {
+          const eDef = enc.enemies[idx];
+          const factory = ENEMY_FACTORIES[eDef.archetype];
+          if (!factory) continue;
+          const enemy = factory(
+            {
+              ...eDef,
+              uid: `${poi.id}:${enc.id}:${idx}`,
+              encounterId: enc.id,
+              leashRadius: enc.leashRadius,
+            },
+            deps
+          );
+          spawned.push(enemy);
+          this.enemies.push(enemy);
+        }
+      }
+    }
+
+    this.chunkEnemies.set(chunkKey, spawned);
+  }
+
+  _onChunkUnloaded(chunkKey) {
+    this.interactables.removeForRegion(chunkKey);
+    const list = this.chunkEnemies.get(chunkKey) || [];
+    for (const enemy of list) {
+      enemy.dispose();
+      const idx = this.enemies.indexOf(enemy);
+      if (idx >= 0) this.enemies.splice(idx, 1);
+    }
+    this.chunkEnemies.delete(chunkKey);
+  }
+
+  _collectPoiMarkers() {
+    this.poiMarkers = [];
+    for (const poi of this.macro.pois || []) {
+      if (poi.bonfire) {
+        this.poiMarkers.push({
+          x: poi.bonfire.x,
+          z: poi.bonfire.z,
+          label: poi.bonfire.name.replace(' 화톳불', ''),
+          cls: 'poi-bonfire',
+        });
+      }
+      for (const lm of poi.landmarks || []) {
+        if (lm.label) {
+          this.poiMarkers.push({
+            x: lm.x,
+            z: lm.z,
+            label: lm.label,
+            cls: lm.compassClass || 'poi-pillar',
+          });
+        }
+      }
+    }
+  }
+
+  _bindInputs() {
+    window.addEventListener('resize', () => {
+      this.camera.aspect = window.innerWidth / window.innerHeight;
+      this.camera.updateProjectionMatrix();
+      this.renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    window.addEventListener('keydown', (e) => {
+      this.audio.unlockAndStart();
+
+      if (e.code === 'F3') {
+        e.preventDefault();
+        this.debugOverlay.toggle();
+        return;
+      }
+
+      if (e.code === 'KeyB') {
+        const muted = this.audio.toggleMute();
+        this.hud.showToast(muted ? 'BGM 음소거' : 'BGM 재생 재개');
+        return;
+      }
+
+      if (e.code === 'KeyM') {
+        if (this.statModal.isOpen) this.statModal.close();
+        this.worldMapModal.toggle({
+          playerPos: this.player.position,
+          playerYaw: this.player.yaw,
+          discoveredBonfires: this.interactables.discoveredBonfires,
+        });
+        return;
+      }
+
+      if (e.code === 'Escape') {
+        if (this.statModal.isOpen) this.statModal.close();
+        if (this.worldMapModal.isOpen) this.worldMapModal.close();
+        return;
+      }
+
+      if (e.code === 'KeyF') {
+        if (this.statModal.isOpen) {
+          this.statModal.close();
+        } else if (!this.worldMapModal.isOpen) {
+          this._handleInteract();
+        }
+        return;
+      }
+
+      if (this._isAnyModalOpen()) return;
+
+      if (e.code === 'KeyW') this.input.forward = true;
+      if (e.code === 'KeyS') this.input.backward = true;
+      if (e.code === 'KeyA') this.input.left = true;
+      if (e.code === 'KeyD') this.input.right = true;
+
+      if (e.code === 'Space') {
+        e.preventDefault();
+        this.player.tryJump();
+      }
+
+      const bindings = this.stats.getActiveKeyBindings();
+      if (e.code === 'Digit1') this._castSkillByKey(bindings[1]);
+      if (e.code === 'Digit2') this._castSkillByKey(bindings[2]);
+      if (e.code === 'KeyE') this._castSkillByKey(bindings.E);
+      if (e.code === 'KeyQ') this._castSkillByKey(bindings.Q);
+    });
+
+    window.addEventListener('keyup', (e) => {
+      if (e.code === 'KeyW') this.input.forward = false;
+      if (e.code === 'KeyS') this.input.backward = false;
+      if (e.code === 'KeyA') this.input.left = false;
+      if (e.code === 'KeyD') this.input.right = false;
+    });
+
+    window.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+    });
+
+    window.addEventListener('mousedown', (e) => {
+      this.audio.unlockAndStart();
+      if (this._isAnyModalOpen() || !this.cameraController.isLocked) return;
+      if (e.button === 0) {
+        this.player.tryAttack();
+      } else if (e.button === 2) {
+        this.player.tryDodge(this._getMoveDir());
+      }
+    });
+
+    window.addEventListener('blur', () => {
+      this.input.forward = false;
+      this.input.backward = false;
+      this.input.left = false;
+      this.input.right = false;
+    });
+  }
+
+  _castSkillByKey(skillKey) {
+    if (skillKey === 'flash') {
+      const res = this.skillSystem.castFlashSever(this.player, this.enemies, (enemy, killed, src) =>
+        this._onEnemyHit(enemy, killed, src)
+      );
+      if (res.ok && res.lv >= 4) {
+        this.hud.showToast('섬광 재단 · 검인형 소환!', 'dodge');
+      }
+      return;
+    }
+
+    if (skillKey === 'water') {
+      const res = this.skillSystem.castClearWater(this.player);
+      if (res.ok) {
+        const extra = res.empowered ? ' (저체력 1.4x 강화!)' : '';
+        this.hud.showToast(`청수의 막간 +${res.instantHeal} HP${extra}`);
+      }
+      return;
+    }
+
+    if (skillKey === 'crimson') {
+      const res = this.skillSystem.castCrimsonOvation(this.player);
+      if (res.ok) {
+        this.hud.showToast(`심홍의 갈채 발동! 모든 피해 +${res.bonusPct}% (${res.duration}초)`, 'warn');
+      }
+      return;
+    }
+
+    if (skillKey === 'judgment') {
+      const res = this.skillSystem.castFaultlineJudgment(
+        this.player,
+        this.enemies,
+        (enemy, killed, src) => this._onEnemyHit(enemy, killed, src)
+      );
+      if (res.ok) {
+        this.hud.showToast('궁극기: 단층의 심판!', 'xp');
+      } else if (res.reason === 'energy') {
+        this.hud.showToast(
+          `궁극기 에너지 부족 (${Math.floor(this.skillSystem.energy)} / 100)`,
+          'warn'
+        );
+      }
+    }
+  }
+
+  _getMoveDir() {
+    const fwd = this.cameraController.getForwardXZ();
+    const right = this.cameraController.getRightXZ();
+    const dir = new THREE.Vector3();
+    if (this.input.forward) dir.add(fwd);
+    if (this.input.backward) dir.sub(fwd);
+    if (this.input.right) dir.add(right);
+    if (this.input.left) dir.sub(right);
+    if (dir.lengthSq() > 0) dir.normalize();
+    return dir;
+  }
+
+  _formatDropsText(dropsObj) {
+    if (!dropsObj) return '';
+    const parts = Object.entries(dropsObj)
+      .filter(([, q]) => q > 0)
+      .map(([k, q]) => `${MATERIAL_LABELS[k] || k} +${q}`);
+    return parts.length > 0 ? ` · ${parts.join(', ')}` : '';
+  }
+
+  _fastTravelTo(bonfire) {
+    const destX = bonfire.x;
+    const destZ = bonfire.z + 5.2;
+    this._snapFloatingOrigin(destX, destZ);
+    this.regionManager.updateStreaming(destX, destZ, true);
+    this.skillSystem.resetTransient();
+    this.player.respawnAt(destX, destZ);
+    this.player.setSpawnPoint(destX, destZ);
+    this.activeBonfire = { position: new THREE.Vector3(bonfire.x, 0, bonfire.z) };
+    this.cameraController.initialized = false;
+    this.hud.showToast(`${bonfire.name}(으)로 빠른 이동 완료`);
+  }
+
+  _checkBonfireDiscovery() {
+    for (const poi of this.macro.pois || []) {
+      if (!poi.bonfire) continue;
+      if (this.interactables.discoveredBonfires.has(poi.bonfire.id)) continue;
+      const d = Math.hypot(
+        this.player.position.x - poi.bonfire.x,
+        this.player.position.z - poi.bonfire.z
+      );
+      if (d <= 16) {
+        this.interactables.discoverBonfire(poi.bonfire.id);
+        this.vfx.spawnHealBurst(
+          new THREE.Vector3(
+            poi.bonfire.x,
+            this.terrain.getGroundHeight(poi.bonfire.x, poi.bonfire.z),
+            poi.bonfire.z
+          ),
+          0xffbe55,
+          0xfff0c2,
+          18
+        );
+        this.hud.showToast(`화톳불 발견! [${poi.bonfire.name}] 빠른 이동 해금`, 'xp');
+        this._persistState();
+      }
+    }
+  }
+
+  _handleInteract() {
+    if (this.player.dead) return;
+    const nearest = this.interactables.getNearestInteractable(this.player.position);
+    if (!nearest) return;
+
+    if (nearest.type === 'bonfire') {
+      this.activeBonfire = nearest;
+      this.interactables.discoverBonfire(nearest.id);
+      this._restAtCurrentBonfire(false);
+      this.statModal.open();
+      return;
+    }
+
+    if (nearest.type === 'chest') {
+      const res = this.interactables.openChest(nearest);
+      if (res.locked) {
+        this.hud.showToast('절벽의 수호자를 먼저 처치해야 열립니다!', 'warn');
+        return;
+      }
+      if (res.ok) {
+        const scaledXp = Math.round(res.xpReward * this.stats.rewardMultiplier);
+        const lvRes = this.stats.addXp(scaledXp);
+        const gainedDrops = this.stats.addDrops(res.drops);
+        if (lvRes.levelsGained > 0) {
+          this.player.onLevelUp(lvRes.hpDelta);
+          this.hud.showToast(`레벨 업! Lv.${lvRes.newLevel} 달성`, 'xp');
+        }
+        this.vfx.spawnHealBurst(nearest.position, 0xf2d179, 0xfff6cc, 16);
+        this.hud.showToast(
+          `${res.name} 개봉! +${scaledXp} XP${this._formatDropsText(gainedDrops)}`,
+          'xp'
+        );
+        this._persistState();
+      }
+    }
+  }
+
+  _restAtCurrentBonfire(showToast = true) {
+    const pos = this.activeBonfire
+      ? this.activeBonfire.position
+      : new THREE.Vector3(this.initialSpawn.x, 0, this.initialSpawn.z - 5.5);
+    this.player.restAtBonfire(pos);
+    this.skillSystem.resetTransient();
+
+    for (const enemy of this.enemies) {
+      enemy.resetForBonfire(this.stats.worldLevel);
+    }
+
+    if (showToast) {
+      this.hud.showToast('화톳불 휴식 완료 — 체력 회복 및 필드·보스 리스폰');
+    }
+    this._persistState();
+  }
+
+  _resetProgress() {
+    this.saveSystem.clear();
+    this.stats.resetAll();
+    this.skillSystem.resetTransient();
+    this.skillSystem.energy = 0;
+    this.interactables.openedChests.clear();
+    this.interactables.defeatedBosses.clear();
+    this.interactables.discoveredBonfires.clear();
+    for (const poi of this.macro.pois || []) {
+      if (poi.bonfire?.discoveredByDefault) {
+        this.interactables.discoveredBonfires.add(poi.bonfire.id);
+      }
+    }
+
+    this._snapFloatingOrigin(this.initialSpawn.x, this.initialSpawn.z);
+    this.regionManager.reloadAllAround(this.initialSpawn.x, this.initialSpawn.z);
+    this.player.respawnAt(this.initialSpawn.x, this.initialSpawn.z);
+    this.player.setSpawnPoint(this.initialSpawn.x, this.initialSpawn.z);
+    this.cameraController.initialized = false;
+    this.hud.showToast('저장 데이터가 초기화되었습니다.');
+  }
+
+  _findInitialBonfire() {
+    for (const poi of this.macro.pois || []) {
+      if (poi.bonfire?.discoveredByDefault) return poi.bonfire;
+    }
+    for (const poi of this.macro.pois || []) {
+      if (poi.bonfire) return poi.bonfire;
+    }
+    return null;
+  }
+
+  _persistState() {
+    this.saveSystem.save({
+      stats: this.stats.serialize(),
+      ...this.interactables.serializeState(),
+    });
+  }
+
+  _onEnemyHit(enemy, killed) {
+    if (!killed) return;
+    this.stats.recordKill();
+    this.skillSystem.addEnergy(SKILL_ENERGY_CONFIG.ON_KILL);
+
+    const lvRes = this.stats.addXp(enemy.xpReward);
+    const gainedDrops = this.stats.addDrops(enemy.drops);
+    const dropStr = this._formatDropsText(gainedDrops);
+
+    if (enemy.isBoss) {
+      this.interactables.markBossDefeated(enemy.encounterId);
+      this.hud.showToast(
+        `보스 [Lv.${enemy.level} ${enemy.name}] 격파! +${enemy.xpReward} XP${dropStr}`,
+        'xp'
+      );
+      this.hud.showZoneBanner('승리', `${enemy.name} 토벌`);
+    } else {
+      this.hud.showToast(`Lv.${enemy.level} ${enemy.name} 처치 +${enemy.xpReward} XP${dropStr}`, 'xp');
+    }
+
+    if (lvRes.levelsGained > 0) {
+      this.player.onLevelUp(lvRes.hpDelta);
+      this.hud.showToast(
+        `캐릭터 자동 레벨 업! Lv.${lvRes.newLevel} (HP ${this.stats.maxHp} · ATK ${this.stats.baseAtk})`,
+        'xp'
+      );
+    }
+
+    this._persistState();
+  }
+
+  _onPlayerHitResult(result) {
+    if (result === 'dodged') {
+      this.hud.showToast('완벽 회피!', 'dodge');
+    } else if (result === 'killed') {
+      this.deathRespawnTimer = 2.4;
+      this.hud.setDeathVisible(true);
+    }
+  }
+
+  _animate() {
+    requestAnimationFrame(() => this._animate());
+
+    const rawDt = this.clock.getDelta();
+    const dt = Math.min(0.05, rawDt);
+    this.elapsedTime += dt;
+
+    const frozen = this.vfx.consumeHitstop(dt);
+
+    if (!frozen && !this._isAnyModalOpen()) {
+      if (this.player.dead) {
+        this.deathRespawnTimer -= dt;
+        this.player.update(dt, this.input, this.enemies);
+        if (this.deathRespawnTimer <= 0) {
+          this.hud.setDeathVisible(false);
+          this._snapFloatingOrigin(this.player.spawnPoint.x, this.player.spawnPoint.z);
+          this.regionManager.updateStreaming(this.player.spawnPoint.x, this.player.spawnPoint.z, true);
+          this.player.respawnAt(this.player.spawnPoint.x, this.player.spawnPoint.z);
+          this._restAtCurrentBonfire(false);
+          this.hud.showToast('화톳불에서 부활했습니다.');
+        }
+      } else {
+        this.player.update(dt, this.input, this.enemies, (enemy, killed, src) =>
+          this._onEnemyHit(enemy, killed, src)
+        );
+        this.skillSystem.update(dt, this.elapsedTime, this.player, this.enemies, (enemy, killed, src) =>
+          this._onEnemyHit(enemy, killed, src)
+        );
+        for (const enemy of this.enemies) {
+          enemy.update(dt, this.player, (res) => this._onPlayerHitResult(res));
+        }
+      }
+    }
+
+    // Floating Origin & Chunked Streaming
+    this._updateFloatingOrigin();
+    this.regionManager.updateStreaming(this.player.position.x, this.player.position.z);
+    this._checkBonfireDiscovery();
+
+    // Update VFX, props, interactables & spatial BGM crossfade
+    this.vfx.update(dt);
+    this.interactables.update(this.elapsedTime, dt);
+    this.regionManager.updateAnimatedProps(this.elapsedTime, dt);
+
+    const zoneInfo = this.regionManager.getZoneAt(this.player.position.x, this.player.position.z);
+    this.audio.setTargetTrack(zoneInfo?.zone?.bgm || 'meadow');
+    this.audio.update(dt);
+    if (this.bgmStatusEl) {
+      this.bgmStatusEl.textContent = `♪ ${this.audio.getCurrentTrackLabel()}`;
+    }
+
+    // Directional shadow frustum tracks player in Floating-Origin render space
+    const rx = this.player.position.x - this.renderOrigin.x;
+    const ry = this.player.position.y;
+    const rz = this.player.position.z - this.renderOrigin.z;
+    this.sunLight.position.set(rx + 48, ry + 76, rz + 40);
+    this.sunLight.target.position.set(rx, ry, rz);
+
+    this.cameraController.update(dt, this.player.position);
+
+    // HUD & Debug Overlay
+    this.hud.updatePlayer(this.player, this.stats, this.skillSystem);
+    this.hud.updateZone(zoneInfo, dt);
+    this.hud.updateCompass(
+      this.cameraController.getForwardXZ(),
+      this.player.position,
+      this.poiMarkers
+    );
+
+    const nearest = this.interactables.getNearestInteractable(this.player.position);
+    this.hud.updateInteractPrompt(
+      this._isAnyModalOpen() || this.player.dead ? null : this.interactables.getPromptText(nearest)
+    );
+
+    const activeBoss = this.enemies.find((e) => e.isBoss && e.isEngaged());
+    this.hud.updateBossBar(activeBoss || null);
+
+    this.debugOverlay.update(rawDt || 0.016, {
+      playerPos: this.player.position,
+      terrain: this.terrain,
+      zoneInfo,
+      cameraController: this.cameraController,
+      enemies: this.enemies,
+      stats: this.stats,
+      skillSystem: this.skillSystem,
+      renderOrigin: this.renderOrigin,
+      activeChunkCount: this.regionManager.activeChunks.size,
+      bgmLabel: this.audio.getCurrentTrackLabel(),
+    });
+
+    this.renderer.render(this.scene, this.camera);
+  }
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  new GameApp();
+});

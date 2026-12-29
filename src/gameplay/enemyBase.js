@@ -1,0 +1,510 @@
+import * as THREE from 'three';
+import {
+  COMBAT_CONFIG,
+  ENEMY_SCALING_CONFIG,
+  PROGRESSION_CONFIG,
+} from '../config/constants.js';
+
+export function wrapAngle(a) {
+  while (a > Math.PI) a -= Math.PI * 2;
+  while (a < -Math.PI) a += Math.PI * 2;
+  return a;
+}
+
+function createNameplateTexture(text, isBoss = false) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 48;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.font = `700 ${isBoss ? 24 : 22}px "Pretendard", "Noto Sans KR", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = 'rgba(12, 16, 22, 0.9)';
+    ctx.strokeText(text, canvas.width / 2, canvas.height / 2);
+    ctx.fillStyle = isBoss ? '#f6dfb0' : '#eef5f8';
+    ctx.fillText(text, canvas.width / 2, canvas.height / 2);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Base Enemy Class with:
+ * - Hierarchical Object3D rig (root -> bodyPivot -> shoulderPivot -> weaponPivot)
+ * - Strict 4-stage Attack FSM: IDLE / CHASE -> WINDUP -> ACTIVE -> RECOVERY (+ STAGGER / STUN)
+ * - Level & World Level scaling (HP +35%/Lv, ATK +22%/Lv, XP +50%/WL)
+ * - Overhead Level + HP bar nameplate
+ */
+export class EnemyBase {
+  constructor(config, deps) {
+    this.uid = config.uid;
+    this.archetype = config.archetype;
+    this.name = config.name;
+    this.isBoss = Boolean(config.isBoss);
+    this.encounterId = config.encounterId;
+    this.drops = config.drops || {};
+
+    this.scene = deps.scene;
+    this.terrain = deps.terrain;
+    this.collision = deps.collision;
+    this.vfx = deps.vfx;
+    this.camera = deps.camera;
+    this.cameraController = deps.cameraController;
+
+    this.spawnX = config.x;
+    this.spawnZ = config.z;
+    this.spawnYaw = config.yaw ?? 0;
+    this.leashRadius = config.leashRadius ?? 24;
+
+    // Base stats before level & world-level scaling
+    this.baseLevel = config.level ?? 1;
+    this.baseHp = config.baseHp;
+    this.baseAtk = config.baseAtk;
+    this.baseXp = config.baseXp;
+
+    this.level = this.baseLevel;
+    this.maxHp = this.baseHp;
+    this.hp = this.baseHp;
+    this.attackDamage = this.baseAtk;
+    this.xpReward = this.baseXp;
+
+    this.moveSpeed = config.moveSpeed;
+    this.aggroRadius = config.aggroRadius;
+    this.attackRange = config.attackRange;
+    this.bodyRadius = config.bodyRadius;
+    this.hitHeight = config.hitHeight ?? 1.2;
+    this.poise = config.poise ?? 0.35;
+
+    this.position = new THREE.Vector3(
+      this.spawnX,
+      this.terrain.getHeight(this.spawnX, this.spawnZ),
+      this.spawnZ
+    );
+    this.yaw = this.spawnYaw;
+    this.knockbackVel = new THREE.Vector3();
+
+    this.state = 'IDLE'; // IDLE | CHASE | RETURN | WINDUP | ACTIVE | RECOVERY | STAGGER | STUN | DEAD
+    this.stateTimer = 0;
+    this.attackCooldown = 0.4;
+    this.hitFlashTimer = 0;
+    this.dead = false;
+    this.animTime = 0;
+    this.hasAppliedAttackHit = false;
+
+    this.activeTelegraph = null;
+    this.glowMaterials = [];
+
+    // Hierarchical rig anchors
+    this.root = new THREE.Group();
+    this.bodyPivot = new THREE.Group();
+    this.shoulderPivot = new THREE.Group();
+    this.weaponPivot = new THREE.Group();
+    this.root.add(this.bodyPivot);
+
+    this.buildModel();
+    this._buildHealthBar();
+    this._buildStunHalo();
+    this.applyWorldLevel(deps.worldLevel ?? 0, true);
+
+    this.root.position.copy(this.position);
+    this.root.rotation.y = this.yaw;
+    this.scene.add(this.root);
+  }
+
+  buildModel() {}
+
+  applyWorldLevel(worldLevel, refillHp = true) {
+    const wl = Math.max(0, worldLevel || 0);
+    this.level = this.baseLevel + wl * PROGRESSION_CONFIG.WORLD_LEVEL_ENEMY_BONUS;
+    const lvOffset = Math.max(0, this.level - 1);
+    const hpMult = 1 + lvOffset * ENEMY_SCALING_CONFIG.HP_PER_LEVEL;
+    const atkMult = 1 + lvOffset * ENEMY_SCALING_CONFIG.ATK_PER_LEVEL;
+
+    this.maxHp = Math.round(this.baseHp * hpMult);
+    this.attackDamage = Math.round(this.baseAtk * atkMult);
+    this.xpReward = Math.round(
+      this.baseXp * (1 + wl * PROGRESSION_CONFIG.WORLD_LEVEL_REWARD_MULT)
+    );
+
+    if (refillHp) {
+      this.hp = this.maxHp;
+    } else {
+      this.hp = Math.min(this.hp, this.maxHp);
+    }
+    this._refreshNameplate();
+  }
+
+  getScaledAttackDamage(multiplier = 1.0) {
+    return Math.round(this.attackDamage * multiplier);
+  }
+
+  _buildHealthBar() {
+    this.hpBarGroup = new THREE.Group();
+    const yHeight = this.isBoss ? this.hitHeight * 1.9 + 0.8 : this.hitHeight * 2.0 + 0.55;
+    this.hpBarGroup.position.y = yHeight;
+
+    // Level + Name plate above bar
+    this.nameMat = new THREE.MeshBasicMaterial({
+      transparent: true,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    this.nameMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(this.isBoss ? 3.2 : 2.15, this.isBoss ? 0.56 : 0.42),
+      this.nameMat
+    );
+    this.nameMesh.position.y = 0.28;
+    this.hpBarGroup.add(this.nameMesh);
+
+    if (!this.isBoss) {
+      const bg = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.55, 0.16),
+        new THREE.MeshBasicMaterial({ color: 0x161b20, side: THREE.DoubleSide })
+      );
+      this.hpBarGroup.add(bg);
+
+      this.hpFillMat = new THREE.MeshBasicMaterial({ color: 0xd45b5b, side: THREE.DoubleSide });
+      this.hpFillMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.47, 0.1), this.hpFillMat);
+      this.hpFillMesh.position.z = 0.01;
+      this.hpBarGroup.add(this.hpFillMesh);
+    }
+
+    this.root.add(this.hpBarGroup);
+  }
+
+  _refreshNameplate() {
+    if (!this.nameMat) return;
+    if (this.nameMat.map) this.nameMat.map.dispose();
+    const label = `Lv.${this.level} ${this.name}`;
+    this.nameMat.map = createNameplateTexture(label, this.isBoss);
+    this.nameMat.needsUpdate = true;
+  }
+
+  _buildStunHalo() {
+    const geom = new THREE.TorusGeometry(this.bodyRadius * 0.72, 0.06, 5, 14);
+    geom.rotateX(Math.PI / 2);
+    this.stunHalo = new THREE.Mesh(
+      geom,
+      new THREE.MeshBasicMaterial({ color: 0xffe066 })
+    );
+    this.stunHalo.position.y = this.hitHeight * 1.9 + 0.2;
+    this.stunHalo.visible = false;
+    this.root.add(this.stunHalo);
+  }
+
+  _updateHealthBar(playerPos) {
+    if (!this.hpBarGroup) return;
+    if (this.dead) {
+      this.hpBarGroup.visible = false;
+      return;
+    }
+
+    const dist = playerPos
+      ? Math.hypot(playerPos.x - this.position.x, playerPos.z - this.position.z)
+      : 999;
+    const showRange = this.isBoss ? 34 : 26;
+    this.hpBarGroup.visible = dist <= showRange || this.hp < this.maxHp;
+    if (!this.hpBarGroup.visible) return;
+
+    if (this.hpFillMesh) {
+      const ratio = Math.max(0.001, this.hp / this.maxHp);
+      this.hpFillMesh.scale.x = ratio;
+      this.hpFillMesh.position.x = -(1 - ratio) * 0.735;
+    }
+    this.hpBarGroup.lookAt(this.camera.position);
+  }
+
+  setRedTelegraphGlow(intensity) {
+    if (this.hitFlashTimer > 0) return;
+    for (const m of this.glowMaterials) {
+      if (intensity > 0.01) {
+        m.emissive.setHex(0xff251a);
+        m.emissiveIntensity = intensity;
+      } else {
+        m.emissive.setHex(m.userData.baseEmissive ?? 0x000000);
+        m.emissiveIntensity = m.userData.baseEmissiveIntensity ?? 0;
+      }
+    }
+  }
+
+  clearTelegraph() {
+    if (this.activeTelegraph) {
+      this.activeTelegraph.dispose();
+      this.activeTelegraph = null;
+    }
+    this.setRedTelegraphGlow(0);
+  }
+
+  applyStun(duration = 1.5) {
+    if (this.dead || this.isBoss) return;
+    this.clearTelegraph();
+    this.state = 'STUN';
+    this.stateTimer = Math.max(this.stateTimer, duration);
+  }
+
+  takeDamage(amount, sourcePos, knockbackPower) {
+    if (this.dead) return false;
+
+    this.hp = Math.max(0, Math.round(this.hp - amount));
+    this.hitFlashTimer = COMBAT_CONFIG.HIT_FLASH_DURATION;
+
+    for (const m of this.glowMaterials) {
+      m.emissive.setHex(0xffffff);
+      m.emissiveIntensity = 0.95;
+    }
+
+    const dx = this.position.x - sourcePos.x;
+    const dz = this.position.z - sourcePos.z;
+    const len = Math.hypot(dx, dz) || 1;
+    const effectiveKb = knockbackPower * (1 - this.poise * 0.72);
+    this.knockbackVel.set((dx / len) * effectiveKb, 0, (dz / len) * effectiveKb);
+
+    if (this.state === 'IDLE') {
+      this.state = 'CHASE';
+    }
+
+    if (!this.isBoss && this.state !== 'ACTIVE' && this.state !== 'STUN' && this.poise < 0.6) {
+      if (this.state !== 'WINDUP' || this.stateTimer < 0.25) {
+        this.clearTelegraph();
+        this.state = 'STAGGER';
+        this.stateTimer = 0.22;
+      }
+    }
+
+    if (this.hp <= 0) {
+      this.die();
+      return true;
+    }
+    return false;
+  }
+
+  die() {
+    this.dead = true;
+    this.state = 'DEAD';
+    this.clearTelegraph();
+    this.stunHalo.visible = false;
+    this.root.visible = false;
+    this.vfx.spawnHitBurst(
+      new THREE.Vector3(this.position.x, this.position.y + this.hitHeight, this.position.z),
+      this.isBoss ? 0x9ce7f5 : 0xffe4b5,
+      this.isBoss ? 24 : 14,
+      this.isBoss ? 9.5 : 7.0
+    );
+  }
+
+  resetForBonfire(worldLevel = null) {
+    this.clearTelegraph();
+    if (worldLevel !== null) {
+      this.applyWorldLevel(worldLevel, true);
+    } else {
+      this.hp = this.maxHp;
+    }
+    this.dead = false;
+    this.state = 'IDLE';
+    this.stateTimer = 0;
+    this.attackCooldown = 0.5;
+    this.hitFlashTimer = 0;
+    this.stunHalo.visible = false;
+    this.knockbackVel.set(0, 0, 0);
+    this.position.set(this.spawnX, this.terrain.getHeight(this.spawnX, this.spawnZ), this.spawnZ);
+    this.yaw = this.spawnYaw;
+    this.root.position.copy(this.position);
+    this.root.rotation.y = this.yaw;
+    this.root.visible = true;
+    this.resetPose();
+  }
+
+  resetPose() {
+    this.bodyPivot.position.set(0, 0, 0);
+    this.bodyPivot.rotation.set(0, 0, 0);
+    this.bodyPivot.scale.set(1, 1, 1);
+    this.shoulderPivot.rotation.set(0, 0, 0);
+    this.weaponPivot.rotation.set(0, 0, 0);
+  }
+
+  moveToward(tx, tz, speed, dt) {
+    const dx = tx - this.position.x;
+    const dz = tz - this.position.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist < 0.05) return 0;
+
+    const targetYaw = Math.atan2(dx, dz);
+    this.yaw += wrapAngle(targetYaw - this.yaw) * Math.min(1, dt * 8.5);
+
+    const step = Math.min(dist, speed * dt);
+    const resolved = this.collision.resolveHorizontalMove(
+      this.position.x,
+      this.position.z,
+      (dx / dist) * step,
+      (dz / dist) * step,
+      this.bodyRadius,
+      43
+    );
+    this.position.set(resolved.x, this.terrain.getHeight(resolved.x, resolved.z), resolved.z);
+    return dist;
+  }
+
+  faceTarget(tx, tz, dt, turnRate = 9) {
+    const dx = tx - this.position.x;
+    const dz = tz - this.position.z;
+    if (dx * dx + dz * dz < 1e-4) return;
+    const targetYaw = Math.atan2(dx, dz);
+    this.yaw += wrapAngle(targetYaw - this.yaw) * Math.min(1, dt * turnRate);
+  }
+
+  isPlayerInCircle(player, cx, cz, radius) {
+    const d = Math.hypot(player.position.x - cx, player.position.z - cz);
+    return d <= radius + 0.45;
+  }
+
+  isPlayerInSector(player, originX, originZ, yaw, radius, arcRad) {
+    const dx = player.position.x - originX;
+    const dz = player.position.z - originZ;
+    const dist = Math.hypot(dx, dz);
+    if (dist > radius + 0.45) return false;
+    if (dist < 0.8) return true;
+    const fwdX = Math.sin(yaw);
+    const fwdZ = Math.cos(yaw);
+    const dot = (dx * fwdX + dz * fwdZ) / dist;
+    const angle = Math.acos(Math.max(-1, Math.min(1, dot)));
+    return angle <= arcRad * 0.5 + 0.08;
+  }
+
+  isPlayerInRect(player, originX, originZ, yaw, width, length) {
+    const dx = player.position.x - originX;
+    const dz = player.position.z - originZ;
+    const fwd = dx * Math.sin(yaw) + dz * Math.cos(yaw);
+    const side = dx * Math.cos(yaw) - dz * Math.sin(yaw);
+    return fwd >= -0.4 && fwd <= length + 0.45 && Math.abs(side) <= width * 0.5 + 0.42;
+  }
+
+  update(dt, player, onPlayerHitResult) {
+    if (this.dead) return;
+    this.animTime += dt;
+
+    if (this.hitFlashTimer > 0) {
+      this.hitFlashTimer = Math.max(0, this.hitFlashTimer - dt);
+      if (this.hitFlashTimer === 0) {
+        this.setRedTelegraphGlow(this.state === 'WINDUP' ? 0.7 : 0);
+      }
+    }
+
+    if (this.knockbackVel.lengthSq() > 0.01) {
+      const resolved = this.collision.resolveHorizontalMove(
+        this.position.x,
+        this.position.z,
+        this.knockbackVel.x * dt,
+        this.knockbackVel.z * dt,
+        this.bodyRadius,
+        44
+      );
+      this.position.set(resolved.x, this.terrain.getHeight(resolved.x, resolved.z), resolved.z);
+      this.knockbackVel.multiplyScalar(Math.exp(-9 * dt));
+    }
+
+    if (this.attackCooldown > 0) {
+      this.attackCooldown = Math.max(0, this.attackCooldown - dt);
+    }
+
+    if (this.state === 'STUN') {
+      this.stateTimer -= dt;
+      this.stunHalo.visible = true;
+      this.stunHalo.rotation.z += dt * 7;
+      this.bodyPivot.rotation.z = Math.sin(this.animTime * 18) * 0.12;
+      if (this.stateTimer <= 0) {
+        this.stunHalo.visible = false;
+        this.bodyPivot.rotation.z = 0;
+        this.state = 'CHASE';
+      }
+    } else if (this.state === 'STAGGER') {
+      this.stunHalo.visible = false;
+      this.stateTimer -= dt;
+      this.bodyPivot.rotation.x = -0.25 * Math.max(0, this.stateTimer / 0.22);
+      if (this.stateTimer <= 0) {
+        this.bodyPivot.rotation.x = 0;
+        this.state = 'CHASE';
+      }
+    } else {
+      this.stunHalo.visible = false;
+      this.updateBehavior(dt, player, onPlayerHitResult);
+    }
+
+    this.position.y = this.terrain.getHeight(this.position.x, this.position.z);
+    this.root.position.copy(this.position);
+    this.root.rotation.y = this.yaw;
+    this._updateHealthBar(player.position);
+  }
+
+  updateBehavior(dt, player, onPlayerHitResult) {
+    const distToPlayer = Math.hypot(
+      player.position.x - this.position.x,
+      player.position.z - this.position.z
+    );
+    const distFromSpawn = Math.hypot(
+      this.position.x - this.spawnX,
+      this.position.z - this.spawnZ
+    );
+
+    if (this.state === 'IDLE') {
+      this.animateIdle(dt);
+      if (!player.dead && distToPlayer <= this.aggroRadius) {
+        this.state = 'CHASE';
+      }
+      return;
+    }
+
+    if (this.state === 'RETURN') {
+      this.animateChase(dt);
+      const dSpawn = this.moveToward(this.spawnX, this.spawnZ, this.moveSpeed * 1.15, dt);
+      if (dSpawn < 1.0) {
+        this.state = 'IDLE';
+        this.hp = Math.min(this.maxHp, this.hp + this.maxHp * 0.25);
+      }
+      return;
+    }
+
+    if (this.state === 'CHASE') {
+      if (player.dead || distFromSpawn > this.leashRadius) {
+        this.clearTelegraph();
+        this.state = 'RETURN';
+        return;
+      }
+      this.updateChase(dt, player, distToPlayer);
+      return;
+    }
+
+    if (this.state === 'WINDUP') {
+      this.updateWindup(dt, player);
+      return;
+    }
+
+    if (this.state === 'ACTIVE') {
+      this.updateActive(dt, player, onPlayerHitResult);
+      return;
+    }
+
+    if (this.state === 'RECOVERY') {
+      this.updateRecovery(dt);
+    }
+  }
+
+  animateIdle() {
+    this.bodyPivot.position.y = Math.sin(this.animTime * 2.4 + this.spawnX) * 0.04;
+  }
+
+  animateChase() {}
+  updateChase() {}
+  updateWindup() {}
+  updateActive() {}
+  updateRecovery() {}
+
+  dispose() {
+    this.clearTelegraph();
+    if (this.nameMat?.map) this.nameMat.map.dispose();
+    this.scene.remove(this.root);
+  }
+}
