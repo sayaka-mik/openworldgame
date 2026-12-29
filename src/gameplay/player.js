@@ -23,13 +23,14 @@ function wrapAngle(a) {
 }
 
 export class Player {
-  constructor(scene, terrain, collision, stats, vfx, cameraController) {
+  constructor(scene, terrain, collision, stats, vfx, cameraController, audio = null) {
     this.scene = scene;
     this.terrain = terrain;
     this.collision = collision;
     this.stats = stats;
     this.vfx = vfx;
     this.cameraController = cameraController;
+    this.audio = audio;
     this.skillSystem = null;
 
     this.hp = this.stats.maxHp;
@@ -254,7 +255,7 @@ export class Player {
     return this.dodgeIFrameTimer > 0 || this.hurtIFrameTimer > 0 || this.dead;
   }
 
-  tryAttack() {
+  tryAttack(enemies = []) {
     if (this.dead || this.isDodging || this.isAttacking || this.skillPoseTimer > 0) return false;
     if (this.stamina < PLAYER_CONFIG.ATTACK_STAMINA_COST * 0.5) return false;
 
@@ -269,9 +270,42 @@ export class Player {
     this.comboIndex = this.comboResetTimer > 0 ? (this.comboIndex + 1) % 2 : 0;
     this.comboResetTimer = 0.85;
 
+    // Target-priority auto-aim: prefer nearby enemy within 6.2u over raw camera forward
     const camForward = this.cameraController.getForwardXZ();
-    this.yaw = Math.atan2(camForward.x, camForward.z);
+    const target = this._findMeleeTarget(enemies, camForward, 6.2);
+    if (target) {
+      const dx = target.position.x - this.position.x;
+      const dz = target.position.z - this.position.z;
+      this.yaw = Math.atan2(dx, dz);
+      this.attackTarget = target;
+    } else {
+      this.yaw = Math.atan2(camForward.x, camForward.z);
+      this.attackTarget = null;
+    }
+
+    if (this.audio) this.audio.playSwing(this.comboIndex);
     return true;
+  }
+
+  _findMeleeTarget(enemies, camForward, maxRange) {
+    let best = null;
+    let bestScore = Infinity;
+    for (let i = 0; i < enemies.length; i++) {
+      const e = enemies[i];
+      if (e.dead) continue;
+      const dx = e.position.x - this.position.x;
+      const dz = e.position.z - this.position.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist > maxRange + e.bodyRadius) continue;
+      const dot = dist > 1e-4 ? (dx * camForward.x + dz * camForward.z) / dist : 1;
+      // Strongly prioritize close targets; light tie-breaker toward camera facing
+      const score = dist + (1 - dot) * 1.15;
+      if (score < bestScore) {
+        bestScore = score;
+        best = e;
+      }
+    }
+    return best;
   }
 
   tryJump() {
@@ -283,6 +317,7 @@ export class Player {
     }
     this.vy = PLAYER_CONFIG.JUMP_VELOCITY;
     this.isGrounded = false;
+    if (this.audio) this.audio.playJump();
     return true;
   }
 
@@ -311,6 +346,7 @@ export class Player {
     this.dodgeTimer = 0;
     this.dodgeIFrameTimer = PLAYER_CONFIG.DODGE_IFRAMES;
     this.dodgeCooldown = PLAYER_CONFIG.DODGE_DURATION + PLAYER_CONFIG.DODGE_COOLDOWN;
+    if (this.audio) this.audio.playDodge();
     return true;
   }
 
@@ -442,7 +478,16 @@ export class Player {
     } else if (this.isAttacking) {
       this.attackTimer += dt;
       const progress = Math.min(1, this.attackTimer / this.attackDuration);
-      const lungeSpeed = progress < PLAYER_CONFIG.ATTACK_ACTIVE_END ? 3.2 : 0.4;
+      // Softly track melee target during windup and close short gap cleanly
+      let lungeSpeed = progress < PLAYER_CONFIG.ATTACK_ACTIVE_END ? 3.4 : 0.4;
+      if (this.attackTarget && !this.attackTarget.dead && progress < PLAYER_CONFIG.ATTACK_ACTIVE_END) {
+        const tx = this.attackTarget.position.x - this.position.x;
+        const tz = this.attackTarget.position.z - this.position.z;
+        const tDist = Math.hypot(tx, tz);
+        if (tDist > 0.1) this.yaw = Math.atan2(tx, tz);
+        if (tDist > 2.0 && tDist < 5.8) lungeSpeed = 6.2;
+        else if (tDist <= this.attackTarget.bodyRadius + 1.1) lungeSpeed = 0.6;
+      }
       dx += Math.sin(this.yaw) * lungeSpeed * dt;
       dz += Math.cos(this.yaw) * lungeSpeed * dt;
 
@@ -631,6 +676,7 @@ export class Player {
       }
 
       this.vfx.triggerHitstop(COMBAT_CONFIG.HITSTOP_DURATION);
+      if (this.audio) this.audio.playHit(enemy.isBoss);
       this.cameraController.addShake(
         enemy.isBoss ? COMBAT_CONFIG.LIGHT_HIT_SHAKE * 1.25 : COMBAT_CONFIG.LIGHT_HIT_SHAKE
       );

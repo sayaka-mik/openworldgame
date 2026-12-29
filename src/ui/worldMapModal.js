@@ -16,6 +16,7 @@ export class WorldMapModal {
     this.ctx = this.canvas.getContext('2d');
     this.coordsEl = document.getElementById('map-player-coords');
     this.bonfireListEl = document.getElementById('map-bonfire-list');
+    this.openGrowthBtn = document.getElementById('map-open-growth-btn');
 
     this.baseLayer = document.createElement('canvas');
     this.baseLayer.width = this.canvas.width;
@@ -24,6 +25,12 @@ export class WorldMapModal {
 
     this.closeBtn.addEventListener('click', () => this.close());
     this.canvas.addEventListener('click', (e) => this._handleCanvasClick(e));
+    if (this.openGrowthBtn) {
+      this.openGrowthBtn.addEventListener('click', () => {
+        this.close();
+        if (this.callbacks.onOpenGrowth) this.callbacks.onOpenGrowth();
+      });
+    }
   }
 
   worldToCanvas(wx, wz) {

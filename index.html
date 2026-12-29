@@ -90,7 +90,7 @@
       <div class="hud-panel controls-panel">
         <div><span class="keycap">WASD</span> 이동 · <span class="keycap">Space</span> 점프 · <span class="keycap">RMB</span> 구르기</div>
         <div><span class="keycap">LMB</span> 평타 · <span class="keycap">1</span> <span class="keycap">2</span> <span class="keycap">E</span> 스킬 · <span class="keycap">Q</span> 심판</div>
-        <div><span class="keycap">F</span> 화톳불/상자 · <span class="keycap">M</span> 지도 · <span class="keycap">B</span> BGM · <span class="keycap">F3</span> 디버그</div>
+        <div><span class="keycap">F</span> 성장/상호작용 · <span class="keycap">M</span> 지도/워프 · <span class="keycap">B</span> 음소거</div>
         <div class="bgm-status" id="hud-bgm-status">♪ BGM 대기 (클릭 시작)</div>
       </div>
 
@@ -101,7 +101,7 @@
       <!-- Pointer Lock Banner -->
       <div class="pointer-lock-banner" id="pointer-lock-banner">
         <div class="pl-title">화면을 클릭해 모험 시작 (시점 고정)</div>
-        <div class="pl-sub">마우스 시점 회전 · 우클릭 구르기 · 화톳불(F)에서 스킬 성장·E 숏컷 설정</div>
+        <div class="pl-sub">마우스 시점 회전 · 우클릭 구르기 · 평상시 F로 성장/돌파/월드등급 · 화톳불에서 회복/워프</div>
       </div>
 
       <!-- Bottom Center: Interaction Prompt & 4-Skill Action Bar -->
@@ -163,12 +163,12 @@
       </div>
     </div>
 
-    <!-- Bonfire Growth / Ascension / World Level Modal -->
+    <!-- Anytime Growth / Ascension / World Level Modal [F] -->
     <div class="modal-backdrop hidden" id="stat-modal">
       <div class="stat-card">
         <div class="stat-card-header">
           <div>
-            <div class="stat-eyebrow">화톳불 휴식 · 체력 회복 &amp; 필드/보스 재정비</div>
+            <div class="stat-eyebrow">모험가 성장 메뉴 · 평상시 [F]키로 언제든 열기</div>
             <h2 class="stat-title">스킬 성장 · 돌파 · 월드 등급</h2>
           </div>
           <button class="close-btn" id="stat-close-btn" type="button">닫기 (ESC / F)</button>
@@ -230,7 +230,6 @@
             </div>
 
             <div class="modal-footer-actions">
-              <button class="secondary-btn" id="modal-rest-btn" type="button">화톳불 재휴식 (적·보스 리스폰)</button>
               <button class="danger-btn" id="modal-reset-save-btn" type="button">저장 초기화</button>
             </div>
           </div>
@@ -264,6 +263,9 @@
             </div>
             <h3 class="map-subhead">화톳불 빠른 이동</h3>
             <div class="map-bonfire-list" id="map-bonfire-list"></div>
+            <button class="secondary-btn" id="map-open-growth-btn" type="button">
+              성장 / 돌파 / 월드 등급 열기
+            </button>
           </div>
         </div>
       </div>

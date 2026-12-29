@@ -274,7 +274,7 @@ export class InteractableManager {
   getPromptText(item) {
     if (!item) return null;
     if (item.type === 'bonfire') {
-      return `${item.name} — 스킬 성장 / 돌파 / 월드 등급`;
+      return `${item.name} — 회복 및 화톳불 워프`;
     }
     if (item.type === 'chest') {
       if (item.requiresBossDefeat && !this.defeatedBosses.has(item.requiresBossDefeat)) {

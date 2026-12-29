@@ -10,12 +10,12 @@ export class AdventureCamera {
     this.domElement = domElement;
     this.terrain = terrain;
 
-    // Initial view faces North (-Z) toward the iconic cliff & Sky Light Pillar!
+    // Closer Genshin-style third-person default zoom
     this.yaw = 0;
-    this.pitch = 0.28;
-    this.distance = 9.4;
-    this.minDistance = 6.2;
-    this.maxDistance = 15.0;
+    this.pitch = 0.22;
+    this.distance = 6.8;
+    this.minDistance = 4.6;
+    this.maxDistance = 13.5;
     this.sensitivity = 0.0023;
 
     this.isLocked = false;

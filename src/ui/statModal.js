@@ -29,8 +29,6 @@ export class StatModal {
     this.wlBadgeEl = document.getElementById('modal-wl-badge');
     this.wlDescEl = document.getElementById('modal-wl-desc');
     this.wlUpBtn = document.getElementById('modal-wl-up-btn');
-
-    this.restBtn = document.getElementById('modal-rest-btn');
     this.resetSaveBtn = document.getElementById('modal-reset-save-btn');
 
     this.closeBtn.addEventListener('click', () => this.close());
@@ -52,11 +50,6 @@ export class StatModal {
     this.wlUpBtn.addEventListener('click', () => {
       const newWl = this.stats.increaseWorldLevel();
       if (this.callbacks.onWorldLevelUp) this.callbacks.onWorldLevelUp(newWl);
-      this.render();
-    });
-
-    this.restBtn.addEventListener('click', () => {
-      if (this.callbacks.onRest) this.callbacks.onRest();
       this.render();
     });
 

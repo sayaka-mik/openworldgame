@@ -16,6 +16,7 @@ export class SkillSystem {
     this.stats = deps.stats;
     this.vfx = deps.vfx;
     this.cameraController = deps.cameraController;
+    this.audio = deps.audio || null;
 
     this.energy = 0;
     this.cooldowns = {
@@ -184,7 +185,8 @@ export class SkillSystem {
     // Activate 6s weapon enchantment (+35% normal attack damage)
     this.enchantTimer = 6.0;
 
-    // VFX
+    // VFX & SFX
+    if (this.audio) this.audio.playSkillFlash();
     this.vfx.spawnDashTrail(startPos, player.position, 0x9cf0ff);
     this.vfx.spawnSlashArc(player.position, strikeYaw, 4.2, 0, 0x9cf0ff);
     this.cameraController.addShake(0.24);
@@ -216,6 +218,7 @@ export class SkillSystem {
     if (hitAny) {
       this.applyCrimsonSelfDrain(player);
       this.vfx.triggerHitstop(COMBAT_CONFIG.HITSTOP_DURATION);
+      if (this.audio) this.audio.playHit(true);
     }
 
     // Lv.4+ / Lv.7+: Summon floating low-poly Sword Construct(s)
@@ -252,6 +255,7 @@ export class SkillSystem {
     this.waterHealMult = lowHpBonus;
     this.waterTickAccum = 0;
 
+    if (this.audio) this.audio.playSkillWater();
     this.vfx.spawnShockwaveRing(player.position.x, player.position.z, 4.5, 0x6cd8f0, 0.45);
     this.vfx.spawnHealBurst(player.position, 0x5ccae6, 0xd4f7ff, 18);
 
@@ -271,6 +275,7 @@ export class SkillSystem {
     // Activate buff first so Lv.4+ energy bonus applies cleanly
     this.addEnergy(SKILL_ENERGY_CONFIG.ON_SKILL_USE);
 
+    if (this.audio) this.audio.playSkillCrimson();
     this.vfx.spawnShockwaveRing(player.position.x, player.position.z, 5.2, 0xff4b4b, 0.42);
     this.vfx.spawnHitBurst(
       new THREE.Vector3(player.position.x, player.position.y + 1.1, player.position.z),
@@ -305,6 +310,7 @@ export class SkillSystem {
     player.triggerSkillPose('judgment', 0.48);
     player.hurtIFrameTimer = Math.max(player.hurtIFrameTimer, 0.55);
 
+    if (this.audio) this.audio.playUltimate(false);
     this.vfx.spawnFaultlineJudgment(cx, cz, radius, false);
     this.vfx.triggerHitstop(COMBAT_CONFIG.ULT_HITSTOP_DURATION); // 80ms hitstop!
     this.cameraController.addShake(COMBAT_CONFIG.ULT_SHAKE);
@@ -576,6 +582,7 @@ export class SkillSystem {
           this.stats.baseAtk * p.damageMult * this.getDamageMultiplier(false)
         );
         const killed = p.target.takeDamage(dmg, p.mesh.position, 2.5);
+        if (this.audio) this.audio.playHit(false);
         this.vfx.spawnHitBurst(goal, 0x9cf0ff, 8, 5.5);
         if (onEnemyHit) onEnemyHit(p.target, killed, 'construct');
         this.scene.remove(p.mesh);
@@ -596,6 +603,7 @@ export class SkillSystem {
       if (a.timer > 0) continue;
       this.pendingAftershocks.splice(i, 1);
 
+      if (this.audio) this.audio.playUltimate(true);
       this.vfx.spawnFaultlineJudgment(a.x, a.z, a.radius, true);
       this.vfx.triggerHitstop(COMBAT_CONFIG.HITSTOP_DURATION);
       this.cameraController.addShake(COMBAT_CONFIG.HEAVY_HIT_SHAKE);

@@ -86,6 +86,7 @@ class GameApp {
       stats: this.stats,
       vfx: this.vfx,
       cameraController: this.cameraController,
+      audio: this.audio,
     });
 
     this.enemies = [];
@@ -115,7 +116,8 @@ class GameApp {
       this.collision,
       this.stats,
       this.vfx,
-      this.cameraController
+      this.cameraController,
+      this.audio
     );
     this.player.setSkillSystem(this.skillSystem);
 
@@ -136,18 +138,22 @@ class GameApp {
     this.statModal = new StatModal(this.stats, {
       onOpenChange: () => this._syncModalState(),
       onSkillUpgraded: (key, newLv) => {
+        this.audio.playUiClick();
         this._persistState();
         this.hud.showToast(`${SKILL_META[key].name} Lv.${newLv} 강화 완료!`, 'xp');
       },
       onESkillChanged: (key) => {
+        this.audio.playUiClick();
         this._persistState();
         this.hud.showToast(`E 스킬 숏컷 등록: ${SKILL_META[key].name}`, 'dodge');
       },
       onSkillsReset: (refunded) => {
+        this.audio.playUiClick();
         this._persistState();
         this.hud.showToast(`스킬 포인트 초기화 완료 (+${refunded} XP 환급)`, 'xp');
       },
       onAscended: (newRank, config) => {
+        this.audio.playLevelUp();
         this._persistState();
         this.vfx.spawnHealBurst(this.player.position, 0xf2d179, 0xfff6cc, 22);
         this.hud.showToast(
@@ -156,6 +162,7 @@ class GameApp {
         );
       },
       onWorldLevelUp: (newWl) => {
+        this.audio.playLevelUp();
         for (const enemy of this.enemies) {
           enemy.resetForBonfire(newWl);
         }
@@ -165,10 +172,8 @@ class GameApp {
           'xp'
         );
       },
-      onRest: () => {
-        this._restAtCurrentBonfire(true);
-      },
       onResetSave: () => {
+        this.audio.playUiClick();
         this._resetProgress();
       },
     });
@@ -176,6 +181,10 @@ class GameApp {
     this.worldMapModal = new WorldMapModal(this.macro, this.terrain, {
       onOpenChange: () => this._syncModalState(),
       onFastTravel: (bonfire) => this._fastTravelTo(bonfire),
+      onOpenGrowth: () => {
+        this.audio.playUiClick();
+        this.statModal.open();
+      },
     });
 
     this.debugOverlay = new DebugOverlay((visible) => {
@@ -398,9 +407,14 @@ class GameApp {
 
       if (e.code === 'KeyF') {
         if (this.statModal.isOpen) {
+          this.audio.playUiClick();
           this.statModal.close();
-        } else if (!this.worldMapModal.isOpen) {
-          this._handleInteract();
+        } else if (this.worldMapModal.isOpen) {
+          this.worldMapModal.close();
+          this.audio.playUiClick();
+          this.statModal.open();
+        } else {
+          this._handleFKey();
         }
         return;
       }
@@ -439,7 +453,7 @@ class GameApp {
       this.audio.unlockAndStart();
       if (this._isAnyModalOpen() || !this.cameraController.isLocked) return;
       if (e.button === 0) {
-        this.player.tryAttack();
+        this.player.tryAttack(this.enemies);
       } else if (e.button === 2) {
         this.player.tryDodge(this._getMoveDir());
       }
@@ -528,7 +542,9 @@ class GameApp {
     this.player.setSpawnPoint(destX, destZ);
     this.activeBonfire = { position: new THREE.Vector3(bonfire.x, 0, bonfire.z) };
     this.cameraController.initialized = false;
-    this.hud.showToast(`${bonfire.name}(으)로 빠른 이동 완료`);
+    this.audio.playFastTravel();
+    this.vfx.spawnHealBurst(this.player.position, 0x9cf0ff, 0xffe4a8, 18);
+    this.hud.showToast(`${bonfire.name}(으)로 워프 완료`);
   }
 
   _checkBonfireDiscovery() {
@@ -541,6 +557,7 @@ class GameApp {
       );
       if (d <= 16) {
         this.interactables.discoverBonfire(poi.bonfire.id);
+        this.audio.playBonfireRest();
         this.vfx.spawnHealBurst(
           new THREE.Vector3(
             poi.bonfire.x,
@@ -557,19 +574,32 @@ class GameApp {
     }
   }
 
-  _handleInteract() {
+  _handleFKey() {
     if (this.player.dead) return;
     const nearest = this.interactables.getNearestInteractable(this.player.position);
-    if (!nearest) return;
 
-    if (nearest.type === 'bonfire') {
-      this.activeBonfire = nearest;
-      this.interactables.discoverBonfire(nearest.id);
-      this._restAtCurrentBonfire(false);
+    // Away from chests & bonfires: F opens Growth / Ascension / World Level modal anywhere!
+    if (!nearest) {
+      this.audio.playUiClick();
       this.statModal.open();
       return;
     }
 
+    // Near Bonfire: Rest (full heal + respawn) & open Map/Warp screen
+    if (nearest.type === 'bonfire') {
+      this.activeBonfire = nearest;
+      this.interactables.discoverBonfire(nearest.id);
+      this._restAtCurrentBonfire(true);
+      this.worldMapModal.open({
+        playerPos: this.player.position,
+        playerYaw: this.player.yaw,
+        discoveredBonfires: this.interactables.discoveredBonfires,
+        fieldMonsterPacks: this.fieldMonsterPacks,
+      });
+      return;
+    }
+
+    // Near Chest: open chest
     if (nearest.type === 'chest') {
       const res = this.interactables.openChest(nearest);
       if (res.locked) {
@@ -577,11 +607,13 @@ class GameApp {
         return;
       }
       if (res.ok) {
+        this.audio.playChestOpen();
         const scaledXp = Math.round(res.xpReward * this.stats.rewardMultiplier);
         const lvRes = this.stats.addXp(scaledXp);
         const gainedDrops = this.stats.addDrops(res.drops);
         if (lvRes.levelsGained > 0) {
           this.player.onLevelUp(lvRes.hpDelta);
+          this.audio.playLevelUp();
           this.hud.showToast(`레벨 업! Lv.${lvRes.newLevel} 달성`, 'xp');
         }
         this.vfx.spawnHealBurst(nearest.position, 0xf2d179, 0xfff6cc, 16);
@@ -600,13 +632,14 @@ class GameApp {
       : new THREE.Vector3(this.initialSpawn.x, 0, this.initialSpawn.z - 5.5);
     this.player.restAtBonfire(pos);
     this.skillSystem.resetTransient();
+    this.audio.playBonfireRest();
 
     for (const enemy of this.enemies) {
       enemy.resetForBonfire(this.stats.worldLevel);
     }
 
     if (showToast) {
-      this.hud.showToast('화톳불 휴식 완료 — 체력 회복 및 필드·보스 리스폰');
+      this.hud.showToast('화톳불 휴식 완료 — 체력 회복 및 필드 재정비');
     }
     this._persistState();
   }
@@ -652,6 +685,7 @@ class GameApp {
 
   _onEnemyHit(enemy, killed) {
     if (!killed) return;
+    this.audio.playKill(enemy.isBoss);
     this.stats.recordKill();
     this.skillSystem.addEnergy(SKILL_ENERGY_CONFIG.ON_KILL);
 
@@ -672,6 +706,7 @@ class GameApp {
 
     if (lvRes.levelsGained > 0) {
       this.player.onLevelUp(lvRes.hpDelta);
+      this.audio.playLevelUp();
       this.hud.showToast(
         `캐릭터 자동 레벨 업! Lv.${lvRes.newLevel} (HP ${this.stats.maxHp} · ATK ${this.stats.baseAtk})`,
         'xp'
@@ -683,8 +718,12 @@ class GameApp {
 
   _onPlayerHitResult(result) {
     if (result === 'dodged') {
+      this.audio.playPerfectDodge();
       this.hud.showToast('완벽 회피!', 'dodge');
+    } else if (result === 'hit') {
+      this.audio.playPlayerHurt();
     } else if (result === 'killed') {
+      this.audio.playPlayerHurt();
       this.deathRespawnTimer = 2.4;
       this.hud.setDeathVisible(true);
     }
