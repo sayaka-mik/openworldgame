@@ -177,7 +177,7 @@ export class StatModal {
       <div class="inv-cell"><span>탁한 결정</span><strong>${s.materials.turbidCrystal}</strong></div>
       <div class="inv-cell"><span>약탈자의 표식</span><strong>${s.materials.raiderMark}</strong></div>
       <div class="inv-cell"><span>거인의 핵</span><strong>${s.materials.giantCore}</strong></div>
-      <div class="inv-cell"><span>누적 처치</span><strong>${s.totalKills}</strong></div>
+      <div class="inv-cell"><span>파괴 방지권</span><strong>${s.materials.protectionScroll || 0}</strong></div>
     `;
 
     const nextRank = s.nextRankConfig;

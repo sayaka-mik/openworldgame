@@ -7,6 +7,7 @@ import { AdventureCamera } from './engine/camera.js';
 import { VFXManager } from './engine/vfx.js';
 import { SaveSystem } from './engine/saveSystem.js';
 import { AudioManager } from './engine/audio.js';
+import { DayNightCycle } from './engine/dayNight.js';
 import { RegionManager } from './engine/regionManager.js';
 import { getProceduralTextures } from './engine/proceduralTextures.js';
 import { PropFactory } from './world/propFactory.js';
@@ -152,7 +153,26 @@ class GameApp {
     this.fieldMonsterPacks = generateFieldMonsterPacks(this.macro, this.terrain);
     this.regionManager.setFieldMonsterPacks(this.fieldMonsterPacks);
 
-    // Step 09: Declarative Quest System + 9 NPCs (4 ambient vignettes + 5 quest givers)
+    // Step 14: Continuous Day/Night Cycle + Village Night Glow
+    this.townPointLight = new THREE.PointLight(0xffbe66, 0, 74, 1.35);
+    this.townPointLight.position.set(0, this.terrain.getGroundHeight(0, 354) + 12.5, 354);
+    this.townPointLight.visible = false;
+    this.worldRoot.add(this.townPointLight);
+
+    this.dayNight = new DayNightCycle({
+      scene: this.scene,
+      skyDome: this.skyDome,
+      sunLight: this.sunLight,
+      hemiLight: this.hemiLight,
+      ambientLight: this.ambientLight,
+      townPointLight: this.townPointLight,
+      onNightFactorChange: (nf) => this.propFactory.setNightGlow(nf),
+      onNewDay: (day, reason) => this._onNewDay(day, reason),
+    });
+    this.dayNight.loadState(saved?.dayNight);
+    this.isSleeping = false;
+
+    // Step 09 + Step 14: Declarative Story + Daily Quest System + Village/Field NPCs
     this.questSystem = new QuestSystem({
       onQuestReady: (questDef) => {
         this.audio.playLevelUp();
@@ -169,7 +189,8 @@ class GameApp {
     this.questSystem.loadState(
       saved?.questData,
       this.interactables.discoveredBonfires,
-      this.interactables.defeatedBosses
+      this.interactables.defeatedBosses,
+      this.dayNight.day
     );
     this.npcManager = new NpcManager(this.worldRoot, this.terrain, this.camera, this.questSystem);
 
@@ -271,13 +292,29 @@ class GameApp {
         if (!res) return;
         this.audio.playLevelUp();
         const scaledXp = Math.round((res.rewards.xp || 0) * this.stats.rewardMultiplier);
-        const lvRes = this.stats.addXp(scaledXp);
+        let lvRes = this.stats.addXp(scaledXp);
         const gainedDrops = this.stats.addDrops(res.rewards.drops);
         this.vfx.spawnHealBurst(this.player.position, 0xf2d179, 0xfff6cc, 20);
         this.hud.showToast(
           `의뢰 완료! [${res.quest.title}] +${scaledXp} XP${this._formatDropsText(gainedDrops)}`,
           'xp'
         );
+        if (res.dailyAllClearBonus) {
+          const bonusXp = Math.round((res.dailyAllClearBonus.xp || 0) * this.stats.rewardMultiplier);
+          const bonusLv = this.stats.addXp(bonusXp);
+          const bonusDrops = this.stats.addDrops(res.dailyAllClearBonus.drops);
+          if (bonusLv.levelsGained > 0) {
+            lvRes = {
+              levelsGained: lvRes.levelsGained + bonusLv.levelsGained,
+              hpDelta: lvRes.hpDelta + bonusLv.hpDelta,
+              newLevel: bonusLv.newLevel,
+            };
+          }
+          this.hud.showToast(
+            `★ 일일 의뢰 3종 올클리어 보너스! +${bonusXp} XP${this._formatDropsText(bonusDrops)}`,
+            'xp'
+          );
+        }
         if (lvRes.levelsGained > 0) {
           this.player.onLevelUp(lvRes.hpDelta);
           this.hud.showToast(`캐릭터 자동 레벨 업! Lv.${lvRes.newLevel}`, 'xp');
@@ -444,7 +481,7 @@ class GameApp {
   }
 
   _createSkyDome(palette) {
-    // 1-Draw-Call GLSL 3-Layer Atmospheric Gradient + Warm Solar Horizon Scatter Halo
+    // 1-Draw-Call GLSL 3-Layer Atmospheric Gradient + Solar Halo + Night Starfield (Step 14)
     const radius = 605;
     const geom = new THREE.SphereGeometry(radius, 24, 16);
     const sunDir = new THREE.Vector3(60, 95, 48).normalize();
@@ -459,6 +496,7 @@ class GameApp {
         uHorizon: { value: new THREE.Color(palette.fogColor ?? 0xadd5f2) },
         uSunGlow: { value: new THREE.Color(palette.sunGlowColor ?? 0xfff0cc) },
         uSunDir: { value: sunDir },
+        uNightFactor: { value: 0.0 },
       },
       vertexShader: `
         varying vec3 vDir;
@@ -473,7 +511,13 @@ class GameApp {
         uniform vec3 uHorizon;
         uniform vec3 uSunGlow;
         uniform vec3 uSunDir;
+        uniform float uNightFactor;
         varying vec3 vDir;
+
+        float starHash(vec2 p) {
+          return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+        }
+
         void main() {
           vec3 d = normalize(vDir);
           float h = clamp(d.y, 0.0, 1.0);
@@ -482,7 +526,20 @@ class GameApp {
           float sunDot = max(dot(d, uSunDir), 0.0);
           float halo = pow(sunDot, 7.0) * 0.26 + pow(sunDot, 96.0) * 0.55;
           float horizonBand = (1.0 - smoothstep(0.0, 0.28, h)) * pow(sunDot, 2.5) * 0.22;
-          sky += uSunGlow * (halo + horizonBand);
+          sky += uSunGlow * (halo + horizonBand) * (1.0 - uNightFactor * 0.65);
+
+          // Procedural Starfield emerging smoothly at Night
+          if (uNightFactor > 0.15 && h > 0.08) {
+            vec2 starUv = vec2(atan(d.x, d.z) * 28.0, asin(clamp(d.y, -1.0, 1.0)) * 56.0);
+            vec2 cell = floor(starUv);
+            vec2 frac = fract(starUv) - 0.5;
+            float rnd = starHash(cell);
+            if (rnd > 0.965) {
+              float dist = length(frac);
+              float star = smoothstep(0.18, 0.02, dist) * smoothstep(0.08, 0.35, h);
+              sky += vec3(0.88, 0.93, 1.0) * star * uNightFactor * 0.95;
+            }
+          }
           gl_FragColor = vec4(sky, 1.0);
         }
       `,
@@ -493,11 +550,11 @@ class GameApp {
   }
 
   _setupLights(palette) {
-    const ambient = new THREE.AmbientLight(palette.ambientLight, palette.ambientIntensity);
-    this.scene.add(ambient);
+    this.ambientLight = new THREE.AmbientLight(palette.ambientLight, palette.ambientIntensity);
+    this.scene.add(this.ambientLight);
 
-    const hemi = new THREE.HemisphereLight(palette.hemiSky, palette.hemiGround, palette.hemiIntensity);
-    this.scene.add(hemi);
+    this.hemiLight = new THREE.HemisphereLight(palette.hemiSky, palette.hemiGround, palette.hemiIntensity);
+    this.scene.add(this.hemiLight);
 
     // Warm afternoon sun directional light with soft PCF shadow frustum (+/-75u)
     this.sunLight = new THREE.DirectionalLight(palette.sunColor, palette.sunIntensity);
@@ -816,7 +873,7 @@ class GameApp {
       }
       if (npcTarget.type === 'npc') {
         this.audio.playUiClick();
-        const questDef = npcTarget.questId ? this.questSystem.getQuestDef(npcTarget.questId) : null;
+        const questDef = this.questSystem.getNpcQuest(npcTarget.id);
         const questState = questDef ? this.questSystem.getQuestState(questDef.id) : null;
         this.dialogueModal.openForNpc(npcTarget, questDef, questState);
         return;
@@ -847,6 +904,12 @@ class GameApp {
       }
       this._restAtCurrentBonfire(true);
       this._openWorldMap();
+      return;
+    }
+
+    // Step 14: Near Inn Bed -> Sleep fade transition, full restore & advance to Day +1 Morning!
+    if (nearest.type === 'bed') {
+      this._sleepInBed(nearest);
       return;
     }
 
@@ -892,11 +955,54 @@ class GameApp {
     if (showToast) {
       this.hud.showToast('화톳불 휴식 완료 — 체력 회복 및 필드 재정비');
     }
-    if (this.questSystem) {
-      this.questSystem.onEnemyKilled(enemy);
-    }
 
     this._persistState();
+  }
+
+  _onNewDay(day, reason = 'natural') {
+    if (this.questSystem) {
+      this.questSystem.setDay(day, true);
+    }
+    if (this.npcManager) {
+      this.npcManager.refreshQuestVisuals();
+    }
+    if (reason === 'natural') {
+      this.hud.showToast(`Day ${day} 새벽이 밝았습니다! 마을 일일 의뢰가 새로 갱신되었습니다.`, 'xp');
+    }
+    this._persistState();
+  }
+
+  _sleepInBed(bed) {
+    if (this.isSleeping || this.player.dead) return;
+    this.isSleeping = true;
+    this.audio.playBonfireRest();
+    const nextDay = this.dayNight.day + 1;
+    this.hud.setSleepOverlay(
+      true,
+      `Day ${nextDay} 아침을 맞이하는 중...`,
+      '여관 침대에서 편안히 쉬어 체력과 스태미나를 모두 회복합니다'
+    );
+
+    setTimeout(() => {
+      this.player.restAtBonfire(bed.position);
+      this.skillSystem.resetTransient();
+      for (const enemy of this.enemies) {
+        enemy.resetForBonfire(this.stats.worldLevel);
+      }
+      const newDay = this.dayNight.sleepToNextMorning();
+      this.vfx.spawnHealBurst(this.player.position, 0xffe49e, 0xffffff, 22);
+      this._persistState();
+
+      setTimeout(() => {
+        this.hud.setSleepOverlay(false);
+        this.isSleeping = false;
+        this.hud.showZoneBanner(`Day ${newDay} · 아침`, '중부 강변 마을');
+        this.hud.showToast(
+          `Day ${newDay} 아침이 밝았습니다! 체력 회복 · 마을 일일 의뢰 3종 갱신`,
+          'xp'
+        );
+      }, 420);
+    }, 450);
   }
 
   _resetProgress() {
@@ -908,6 +1014,7 @@ class GameApp {
     this.interactables.defeatedBosses.clear();
     this.interactables.clearedEncounters.clear();
     this.interactables.discoveredBonfires.clear();
+    if (this.dayNight) this.dayNight.reset();
     if (this.questSystem) this.questSystem.resetAll();
     if (this.npcManager) this.npcManager.refreshQuestVisuals();
     for (const poi of this.macro.pois || []) {
@@ -939,6 +1046,7 @@ class GameApp {
       stats: this.stats.serialize(),
       cameraSettings: this.cameraController.getInvertSettings(),
       questData: this.questSystem ? this.questSystem.serialize() : null,
+      dayNight: this.dayNight ? this.dayNight.serialize() : null,
       ...this.interactables.serializeState(),
     });
   }
@@ -1075,7 +1183,7 @@ class GameApp {
 
     const frozen = this.vfx.consumeHitstop(dt);
 
-    if (!frozen && !this._isAnyModalOpen()) {
+    if (!frozen && !this._isAnyModalOpen() && !this.isSleeping) {
       if (this.player.dead) {
         this.deathRespawnTimer -= dt;
         this.player.update(dt, this.input, this.enemies);
@@ -1130,11 +1238,20 @@ class GameApp {
       this.bgmStatusEl.textContent = bgmText;
     }
 
-    // Directional shadow frustum tracks player in quantized 2u steps (+/-75u)
+    // Step 14: Continuous Day/Night Cycle update
+    if (!this._isAnyModalOpen() && !this.isSleeping) {
+      this.dayNight.update(dt);
+    }
+
+    // Directional shadow frustum tracks player & moving sun/moon cleanly in quantized 2u steps (+/-75u)
     const rx = Math.round((this.player.position.x - this.renderOrigin.x) * 0.5) * 2;
     const ry = Math.round(this.player.position.y * 0.5) * 2;
     const rz = Math.round((this.player.position.z - this.renderOrigin.z) * 0.5) * 2;
-    this.sunLight.position.set(rx + 60, ry + 95, rz + 48);
+    this.sunLight.position.set(
+      rx + this.dayNight.sunOffset.x,
+      ry + this.dayNight.sunOffset.y,
+      rz + this.dayNight.sunOffset.z
+    );
     this.sunLight.target.position.set(rx, ry, rz);
 
     this.cameraController.update(dt, this.player.position);
@@ -1148,6 +1265,10 @@ class GameApp {
     // Throttled HUD, World-Projected Overhead HP/ST, Quest Tracker & Floating Combat Numbers
     const trackedQuest = this.questSystem ? this.questSystem.getTrackedDisplay() : null;
     this.hud.updatePlayer(this.player, this.stats, this.skillSystem, dt, this.mobileControls);
+    this.hud.updateDayNight(
+      this.dayNight.getPhaseInfo(),
+      this.questSystem ? this.questSystem.getDailySummary() : null
+    );
     this.hud.updateQuestTracker(trackedQuest);
     this.hud.updateOverheadPosition(this.player, this.camera, this.renderOrigin, this._isAnyModalOpen());
     this.floatingText.update(dt, this.camera, this.renderOrigin);
@@ -1185,6 +1306,7 @@ class GameApp {
       activeChunkCount: this.regionManager.activeChunks.size,
       bgmLabel: this.audio.getCurrentTrackLabel(),
       renderer: this.renderer,
+      dayNight: this.dayNight,
     });
 
     this.renderer.render(this.scene, this.camera);

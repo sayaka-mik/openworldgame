@@ -123,6 +123,14 @@ export class InteractableManager {
           this._createChest({ ...ch, type: 'chest' }, y, palette, chunkKey)
         );
       }
+      for (const bed of poi.beds || []) {
+        if (this.items.has(bed.id)) continue;
+        const y = this.terrain.getGroundHeight(bed.x, bed.z);
+        this.items.set(
+          bed.id,
+          this._createBed({ ...bed, type: 'bed' }, y, palette, chunkKey)
+        );
+      }
     }
   }
 
@@ -305,6 +313,61 @@ export class InteractableManager {
     return entry;
   }
 
+  _createBed(def, y, palette, regionKey) {
+    // Step 14: Cozy Wooden Inn Bed with quilt, pillow & floating sleep beacon
+    const g = new THREE.Group();
+    g.position.set(def.x, y, def.z);
+    g.rotation.y = def.yaw || 0;
+
+    const woodMat = flatMat(palette.woodDark);
+    const mattressMat = flatMat(0xe8e0cf);
+    const quiltMat = flatMat(0x9e4642);
+    const pillowMat = flatMat(0xf5efe0);
+
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.36, 2.35), woodMat);
+    frame.position.y = 0.24;
+    frame.receiveShadow = true;
+    g.add(frame);
+
+    const headboard = new THREE.Mesh(new THREE.BoxGeometry(1.62, 1.05, 0.16), woodMat);
+    headboard.position.set(0, 0.65, -1.12);
+    g.add(headboard);
+
+    const mattress = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.26, 2.18), mattressMat);
+    mattress.position.y = 0.52;
+    g.add(mattress);
+
+    const quilt = new THREE.Mesh(new THREE.BoxGeometry(1.46, 0.16, 1.48), quiltMat);
+    quilt.position.set(0, 0.66, 0.32);
+    g.add(quilt);
+
+    const pillow = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.2, 0.48), pillowMat);
+    pillow.position.set(0, 0.72, -0.74);
+    g.add(pillow);
+
+    // Subtle floating moonlight/sleep diamond above bed
+    const sleepGlint = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.18, 0),
+      new THREE.MeshBasicMaterial({ color: 0xaad8ff })
+    );
+    sleepGlint.position.y = 1.55;
+    g.add(sleepGlint);
+
+    this.scene.add(g);
+
+    return {
+      ...def,
+      type: 'bed',
+      regionKey,
+      position: new THREE.Vector3(def.x, y, def.z),
+      group: g,
+      animate: (time) => {
+        sleepGlint.rotation.y = time * 1.8;
+        sleepGlint.position.y = 1.52 + Math.sin(time * 2.8) * 0.12;
+      },
+    };
+  }
+
   getNearestInteractable(playerPos) {
     let best = null;
     let bestDist = PLAYER_CONFIG.INTERACT_RANGE;
@@ -335,6 +398,9 @@ export class InteractableManager {
         return `${item.name} (주변 군락 전멸 시 잠금 해제)`;
       }
       return `${item.name} 열기`;
+    }
+    if (item.type === 'bed') {
+      return `${item.name} — 잠자고 다음 날 아침 맞이하기 (체력 회복)`;
     }
     return null;
   }

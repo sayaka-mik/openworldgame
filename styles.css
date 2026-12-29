@@ -2490,3 +2490,101 @@ body.touch-mode .mobile-controls-layer {
     bottom: calc(220px + env(safe-area-inset-bottom, 0px));
   }
 }
+
+/* === Step 14: Day/Night Clock Chip & Inn Sleep Transition === */
+.day-time-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 12px;
+  margin-bottom: 5px;
+  border-radius: 999px;
+  background: rgba(14, 19, 27, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(8px);
+  font-size: 12px;
+  font-weight: 600;
+  color: #edf3f8;
+  letter-spacing: 0.02em;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+  pointer-events: none;
+}
+
+.day-time-chip.phase-dawn {
+  border-color: rgba(255, 196, 132, 0.48);
+}
+
+.day-time-chip.phase-day {
+  border-color: rgba(135, 206, 250, 0.4);
+}
+
+.day-time-chip.phase-dusk {
+  border-color: rgba(255, 146, 94, 0.54);
+  background: rgba(34, 20, 26, 0.76);
+}
+
+.day-time-chip.phase-night {
+  border-color: rgba(148, 186, 255, 0.5);
+  background: rgba(10, 16, 32, 0.82);
+}
+
+.day-icon {
+  font-size: 14px;
+  line-height: 1;
+}
+
+.day-time-chip.phase-dawn .day-icon { color: #ffd28a; }
+.day-time-chip.phase-day .day-icon { color: #fff09e; }
+.day-time-chip.phase-dusk .day-icon { color: #ff945c; }
+.day-time-chip.phase-night .day-icon { color: #b8d6ff; }
+
+.day-sep {
+  opacity: 0.42;
+}
+
+.daily-pill {
+  color: #7ee8ff;
+  font-weight: 700;
+}
+
+.daily-pill.all-clear {
+  color: #ffe078;
+}
+
+.sleep-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: radial-gradient(circle at 50% 42%, rgba(16, 24, 46, 0.96), rgba(6, 9, 18, 0.99));
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.42s ease;
+}
+
+.sleep-overlay.active {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.sleep-moon {
+  font-size: 42px;
+  color: #ffe299;
+  text-shadow: 0 0 22px rgba(255, 215, 128, 0.55);
+}
+
+.sleep-title {
+  font-size: 24px;
+  font-weight: 800;
+  color: #f4f7fb;
+  letter-spacing: 0.03em;
+}
+
+.sleep-sub {
+  font-size: 13px;
+  color: rgba(212, 224, 242, 0.82);
+}

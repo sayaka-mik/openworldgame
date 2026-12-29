@@ -55,6 +55,16 @@ export class HUD {
     this.questGoalEl = document.getElementById('qt-goal');
     this.lastQuestKey = '';
 
+    // Step 14: Day/Time Clock & Sleep Overlay
+    this.dayChipEl = document.getElementById('hud-day-chip');
+    this.dayIconEl = document.getElementById('hud-day-icon');
+    this.dayTextEl = document.getElementById('hud-day-text');
+    this.dailyPillEl = document.getElementById('hud-daily-pill');
+    this.sleepOverlayEl = document.getElementById('sleep-overlay');
+    this.sleepTitleEl = document.getElementById('sleep-title');
+    this.sleepSubEl = document.getElementById('sleep-sub');
+    this.lastDayKey = '';
+
     // Skill bar slots keyed by hotkey [1, 2, E, Q]
     this.hotkeySlots = {};
     for (const hk of HOTKEY_SLOTS) {
@@ -368,5 +378,31 @@ export class HUD {
     this.bossHpNum.textContent = `${Math.ceil(boss.hp)} / ${boss.maxHp}`;
     const pct = Math.max(0, Math.min(100, (boss.hp / boss.maxHp) * 100));
     this.bossHpFill.style.width = `${pct}%`;
+  }
+
+  updateDayNight(phaseInfo, dailySummary) {
+    if (!this.dayChipEl || !phaseInfo) return;
+    const dComp = dailySummary ? dailySummary.completed : 0;
+    const dTot = dailySummary ? dailySummary.total : 3;
+    const key = `${phaseInfo.day}:${phaseInfo.phase}:${phaseInfo.clockStr}:${dComp}/${dTot}`;
+    if (key === this.lastDayKey) return;
+    this.lastDayKey = key;
+
+    this.dayIconEl.textContent = phaseInfo.icon;
+    this.dayTextEl.textContent = `Day ${phaseInfo.day} · ${phaseInfo.label} ${phaseInfo.clockStr}`;
+    this.dayChipEl.className = `day-time-chip phase-${phaseInfo.phase}`;
+
+    if (this.dailyPillEl) {
+      const doneAll = dComp >= dTot;
+      this.dailyPillEl.textContent = doneAll ? `일일 완료 ${dComp}/${dTot} ★` : `일일 의뢰 ${dComp}/${dTot}`;
+      this.dailyPillEl.classList.toggle('all-clear', doneAll);
+    }
+  }
+
+  setSleepOverlay(active, title = '편안히 잠들었습니다...', sub = '체력과 스태미나를 모두 회복합니다') {
+    if (!this.sleepOverlayEl) return;
+    if (this.sleepTitleEl) this.sleepTitleEl.textContent = title;
+    if (this.sleepSubEl) this.sleepSubEl.textContent = sub;
+    this.sleepOverlayEl.classList.toggle('active', Boolean(active));
   }
 }

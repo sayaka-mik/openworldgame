@@ -10,6 +10,7 @@ export const MATERIAL_LABELS = {
   turbidCrystal: '탁한 결정',
   raiderMark: '약탈자의 표식',
   giantCore: '거인의 핵',
+  protectionScroll: '파괴 방지권',
 };
 
 export const ACTIVE_SKILL_KEYS = ['flash', 'water', 'crimson'];
@@ -166,6 +167,7 @@ export class PlayerStats {
       turbidCrystal: saved?.materials?.turbidCrystal ?? 0,
       raiderMark: saved?.materials?.raiderMark ?? 0,
       giantCore: saved?.materials?.giantCore ?? 0,
+      protectionScroll: saved?.materials?.protectionScroll ?? 0,
     };
 
     this.skills = {
@@ -378,7 +380,7 @@ export class PlayerStats {
     this.ascensionRank = 0;
     this.worldLevel = 0;
     this.totalKills = 0;
-    this.materials = { turbidCrystal: 0, raiderMark: 0, giantCore: 0 };
+    this.materials = { turbidCrystal: 0, raiderMark: 0, giantCore: 0, protectionScroll: 0 };
     this.skills = { flash: 1, water: 1, crimson: 1, judgment: 1 };
     this.eSkill = 'flash';
   }

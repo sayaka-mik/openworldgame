@@ -47,6 +47,7 @@ export class DebugOverlay {
       activeChunkCount,
       bgmLabel,
       renderer,
+      dayNight,
     } = info;
     const [cx, cz] = worldToChunkCoord(playerPos.x, playerPos.z);
     const slope = terrain.getSlopeDeg(playerPos.x, playerPos.z);
@@ -67,6 +68,10 @@ export class DebugOverlay {
 
     const calls = renderer?.info?.render?.calls ?? 0;
     const tris = renderer?.info?.render?.triangles ?? 0;
+    const phaseInfo = dayNight ? dayNight.getPhaseInfo() : null;
+    const timeLine = phaseInfo
+      ? `Time   : Day ${phaseInfo.day} · ${phaseInfo.clockStr} (${phaseInfo.label}) | Night ${phaseInfo.nightFactor.toFixed(2)}`
+      : 'Time   : Day 1';
 
     this.contentEl.textContent = [
       `Perf   : ${this.fps} FPS (${this.avgFrameMs.toFixed(1)} ms) | Calls: ${calls} | Tris: ${tris.toLocaleString()}`,
@@ -75,6 +80,7 @@ export class DebugOverlay {
       `World  : (${playerPos.x.toFixed(1)}, ${playerPos.y.toFixed(2)}, ${playerPos.z.toFixed(1)}) | Origin (${renderOrigin.x},${renderOrigin.z})`,
       `Area   : ${regionLabel} — ${zoneLabel} | Slope ${slope.toFixed(1)} deg`,
       `Prog   : Lv.${stats.level} | Rank ${stats.ascensionRank} | WL ${stats.worldLevel} | Cam ${yawDeg} deg`,
+      timeLine,
       `BGM    : ${bgmLabel}`,
     ].join('\n');
   }

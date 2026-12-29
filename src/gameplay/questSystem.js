@@ -1,15 +1,21 @@
 import { QUEST_DEFS } from '../world/quests.js';
+import { DAILY_ALL_CLEAR_REWARD, getDailyQuestsForDay } from '../world/dailyQuests.js';
 
 /**
- * Lightweight Quest State & Tracking Engine (Declarative QUEST_DEFS driven).
+ * Lightweight Quest State & Tracking Engine (Story QUEST_DEFS + Step 14 Daily Repeatable Quests).
  * States: 'available' -> 'active' -> 'ready' -> 'completed'
  * Supports 3 archetypes: CLEAR_CLUSTER, RETRIEVE_ITEM, LIGHT_BONFIRE.
  */
 export class QuestSystem {
   constructor(callbacks = {}) {
     this.callbacks = callbacks;
-    this.defs = QUEST_DEFS;
-    this.defById = new Map(QUEST_DEFS.map((q) => [q.id, q]));
+    this.storyDefs = QUEST_DEFS;
+    this.currentDay = 1;
+    this.dailyDefs = getDailyQuestsForDay(1);
+    this.dailyAllClearClaimed = false;
+
+    this.defById = new Map();
+    this._rebuildDefIndex();
 
     // questId -> { status: 'available'|'active'|'ready'|'completed', progress: { [objId]: number } }
     this.states = new Map();
@@ -18,22 +24,70 @@ export class QuestSystem {
     this._initDefaults();
   }
 
+  get allDefs() {
+    return [...this.storyDefs, ...this.dailyDefs];
+  }
+
+  _rebuildDefIndex() {
+    this.defById.clear();
+    for (const q of this.storyDefs) this.defById.set(q.id, q);
+    for (const q of this.dailyDefs) this.defById.set(q.id, q);
+  }
+
   _initDefaults() {
     this.states.clear();
-    for (const q of this.defs) {
+    for (const q of this.storyDefs) {
       const progress = {};
       for (const obj of q.objectives) progress[obj.id] = 0;
       this.states.set(q.id, { status: 'available', progress });
     }
+    this._initDailyStatesForCurrentDay();
     this.trackedQuestId = null;
   }
 
-  loadState(saved, discoveredBonfires = null, defeatedBosses = null) {
+  _initDailyStatesForCurrentDay() {
+    for (const q of this.dailyDefs) {
+      const progress = {};
+      for (const obj of q.objectives) progress[obj.id] = 0;
+      this.states.set(q.id, { status: 'available', progress });
+    }
+    this.dailyAllClearClaimed = false;
+  }
+
+  /**
+   * Step 14: Refreshes the 3 town daily quests whenever a new Day begins (sleep or natural rollover).
+   */
+  setDay(day, forceRefresh = false) {
+    const targetDay = Math.max(1, Math.floor(day));
+    if (!forceRefresh && targetDay === this.currentDay) return false;
+
+    // Remove previous day's daily quest states
+    for (const q of this.dailyDefs) {
+      if (this.trackedQuestId === q.id) this.trackedQuestId = null;
+      this.states.delete(q.id);
+    }
+
+    this.currentDay = targetDay;
+    this.dailyDefs = getDailyQuestsForDay(targetDay);
+    this._rebuildDefIndex();
+    this._initDailyStatesForCurrentDay();
+    this._ensureTrackedQuest();
+    this._notifyChange();
+    return true;
+  }
+
+  loadState(saved, discoveredBonfires = null, defeatedBosses = null, currentDay = 1) {
+    this.currentDay = Math.max(1, Math.floor(currentDay || saved?.dailyDay || 1));
+    this.dailyDefs = getDailyQuestsForDay(this.currentDay);
+    this._rebuildDefIndex();
     this._initDefaults();
+
     if (saved?.quests) {
       for (const [qid, st] of Object.entries(saved.quests)) {
         if (!this.states.has(qid)) continue;
         const def = this.defById.get(qid);
+        // Only restore daily quest state if saved on the same Day
+        if (def.isDaily && saved.dailyDay !== this.currentDay) continue;
         const progress = {};
         for (const obj of def.objectives) {
           progress[obj.id] = Number(st.progress?.[obj.id] || 0);
@@ -44,6 +98,10 @@ export class QuestSystem {
         });
       }
     }
+
+    this.dailyAllClearClaimed =
+      saved?.dailyDay === this.currentDay ? Boolean(saved?.dailyAllClearClaimed) : false;
+
     this.trackedQuestId =
       saved?.trackedQuestId && this.states.has(saved.trackedQuestId)
         ? saved.trackedQuestId
@@ -67,12 +125,30 @@ export class QuestSystem {
     return {
       quests,
       trackedQuestId: this.trackedQuestId,
+      dailyDay: this.currentDay,
+      dailyAllClearClaimed: this.dailyAllClearClaimed,
     };
   }
 
   resetAll() {
+    this.currentDay = 1;
+    this.dailyDefs = getDailyQuestsForDay(1);
+    this._rebuildDefIndex();
     this._initDefaults();
     this._notifyChange();
+  }
+
+  getDailySummary() {
+    let completed = 0;
+    for (const q of this.dailyDefs) {
+      if (this.states.get(q.id)?.status === 'completed') completed += 1;
+    }
+    return {
+      day: this.currentDay,
+      completed,
+      total: this.dailyDefs.length,
+      allClearClaimed: this.dailyAllClearClaimed,
+    };
   }
 
   getQuestDef(questId) {
@@ -84,7 +160,7 @@ export class QuestSystem {
   }
 
   getNpcQuest(npcId) {
-    return this.defs.find((q) => q.npc.id === npcId) || null;
+    return this.allDefs.find((q) => q.npc.id === npcId) || null;
   }
 
   getNpcMarkerStatus(npcId) {
@@ -96,7 +172,7 @@ export class QuestSystem {
   }
 
   isItemNeededForActiveQuest(itemId) {
-    for (const q of this.defs) {
+    for (const q of this.allDefs) {
       const st = this.states.get(q.id);
       if (!st || st.status !== 'active') continue;
       for (const obj of q.objectives) {
@@ -144,16 +220,27 @@ export class QuestSystem {
       this.trackedQuestId = null;
       this._ensureTrackedQuest();
     }
+
+    let dailyAllClearBonus = null;
+    if (def.isDaily && !this.dailyAllClearClaimed) {
+      const summary = this.getDailySummary();
+      if (summary.completed >= summary.total) {
+        this.dailyAllClearClaimed = true;
+        dailyAllClearBonus = DAILY_ALL_CLEAR_REWARD;
+      }
+    }
+
     this._notifyChange();
     return {
       quest: def,
       rewards: def.rewards,
+      dailyAllClearBonus,
     };
   }
 
   onBonfireLit(bonfireId, silent = false) {
     let changed = false;
-    for (const q of this.defs) {
+    for (const q of this.allDefs) {
       const st = this.states.get(q.id);
       if (!st || st.status !== 'active') continue;
       for (const obj of q.objectives) {
@@ -170,7 +257,7 @@ export class QuestSystem {
 
   onEnemyKilled(enemy) {
     let changed = false;
-    for (const q of this.defs) {
+    for (const q of this.allDefs) {
       const st = this.states.get(q.id);
       if (!st || st.status !== 'active') continue;
       for (const obj of q.objectives) {
@@ -178,22 +265,31 @@ export class QuestSystem {
         const req = obj.required || 1;
         if ((st.progress[obj.id] || 0) >= req) continue;
 
+        const archetypeMatches = () => {
+          if (obj.targetArchetypes && Array.isArray(obj.targetArchetypes)) {
+            return obj.targetArchetypes.includes(enemy.archetype);
+          }
+          if (obj.targetArchetype) {
+            return enemy.archetype === obj.targetArchetype;
+          }
+          return true;
+        };
+
         let match = false;
         if (obj.targetEncounterId && enemy.encounterId === obj.targetEncounterId) {
-          if (!obj.targetArchetype || enemy.archetype === obj.targetArchetype) {
-            match = true;
-          }
+          match = archetypeMatches();
         } else if (obj.targetArea) {
           const d = Math.hypot(
             enemy.position.x - obj.targetArea.x,
             enemy.position.z - obj.targetArea.z
           );
           if (d <= obj.targetArea.radius) {
-            if (!obj.targetArchetype || enemy.archetype === obj.targetArchetype) {
-              match = true;
-            }
+            match = archetypeMatches();
           }
-        } else if (obj.targetArchetype && enemy.archetype === obj.targetArchetype) {
+        } else if (obj.targetArchetype || obj.targetArchetypes) {
+          match = archetypeMatches();
+        } else {
+          // Wildcard daily quest ("defeat any N field monsters")
           match = true;
         }
 
@@ -210,7 +306,7 @@ export class QuestSystem {
 
   onQuestItemRetrieved(itemId) {
     let retrievedName = null;
-    for (const q of this.defs) {
+    for (const q of this.allDefs) {
       const st = this.states.get(q.id);
       if (!st || st.status !== 'active') continue;
       for (const obj of q.objectives) {
@@ -226,7 +322,7 @@ export class QuestSystem {
   }
 
   _syncBossCompletion(encounterId) {
-    for (const q of this.defs) {
+    for (const q of this.allDefs) {
       const st = this.states.get(q.id);
       if (!st || st.status !== 'active') continue;
       for (const obj of q.objectives) {
@@ -261,14 +357,15 @@ export class QuestSystem {
       const st = this.states.get(this.trackedQuestId);
       if (st && (st.status === 'active' || st.status === 'ready')) return;
     }
+    const defs = this.allDefs;
     // Prefer ready quest first, else first active quest
-    for (const q of this.defs) {
+    for (const q of defs) {
       if (this.states.get(q.id)?.status === 'ready') {
         this.trackedQuestId = q.id;
         return;
       }
     }
-    for (const q of this.defs) {
+    for (const q of defs) {
       if (this.states.get(q.id)?.status === 'active') {
         this.trackedQuestId = q.id;
         return;
@@ -293,6 +390,7 @@ export class QuestSystem {
         questId: def.id,
         title: def.title,
         status: 'ready',
+        isDaily: Boolean(def.isDaily),
         lineText: `${def.npc.name}에게 돌아가 완료 보고`,
         pinLabel: `${def.npc.name} (보고)`,
         pinX: def.npc.x,
@@ -319,6 +417,7 @@ export class QuestSystem {
       questId: def.id,
       title: def.title,
       status: 'active',
+      isDaily: Boolean(def.isDaily),
       lineText: parts.join(' · '),
       pinLabel: nextObj ? nextObj.label : def.title,
       pinX: targetPos[0],

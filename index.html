@@ -80,8 +80,15 @@
         </div>
       </div>
 
-      <!-- Top Center: Compass, Boss Bar & Zone Banner -->
+      <!-- Top Center: Day/Time Clock, Compass, Boss Bar & Zone Banner -->
       <div class="top-center">
+        <div class="day-time-chip phase-day" id="hud-day-chip">
+          <span class="day-icon" id="hud-day-icon">☀</span>
+          <span class="day-label" id="hud-day-text">Day 1 · 낮 07:55</span>
+          <span class="day-sep">·</span>
+          <span class="daily-pill" id="hud-daily-pill">일일 의뢰 0/3</span>
+        </div>
+
         <div class="compass-bar" id="hud-compass">
           <div class="compass-track" id="hud-compass-track"></div>
           <div class="compass-caret"></div>
@@ -354,6 +361,13 @@
       <div class="death-overlay hidden" id="death-overlay">
         <div class="death-title">쓰러졌습니다</div>
         <div class="death-sub">가까운 화톳불에서 다시 일어납니다...</div>
+      </div>
+
+      <!-- Step 14: Cozy Inn Bed Sleep Fade Overlay -->
+      <div class="sleep-overlay" id="sleep-overlay">
+        <div class="sleep-moon">☾</div>
+        <div class="sleep-title" id="sleep-title">편안히 잠들었습니다...</div>
+        <div class="sleep-sub" id="sleep-sub">체력과 스태미나를 모두 회복합니다</div>
       </div>
     </div>
 

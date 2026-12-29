@@ -4,6 +4,34 @@ import { getProceduralTextures } from '../engine/proceduralTextures.js';
 
 const _sharedFlatMatCache = new Map();
 
+// Step 14: Shared night-reactive emissive materials for village windows, streetlamps & forge hearth
+const _nightWindowMat = new THREE.MeshStandardMaterial({
+  color: 0x3b4958,
+  emissive: 0xffba52,
+  emissiveIntensity: 0.08,
+  flatShading: true,
+  roughness: 0.45,
+});
+_nightWindowMat.userData = { shared: true };
+
+const _nightLanternMat = new THREE.MeshStandardMaterial({
+  color: 0xffe4a6,
+  emissive: 0xffaa3b,
+  emissiveIntensity: 0.2,
+  flatShading: true,
+  roughness: 0.3,
+});
+_nightLanternMat.userData = { shared: true };
+
+const _forgeEmberMat = new THREE.MeshStandardMaterial({
+  color: 0xff7038,
+  emissive: 0xff5a1f,
+  emissiveIntensity: 0.9,
+  flatShading: true,
+  roughness: 0.4,
+});
+_forgeEmberMat.userData = { shared: true };
+
 /**
  * Shared Flat-Shaded Material Factory with lightweight procedural CanvasTexture grain
  * (stone / wood auto-applied by palette hue/surface, cached so chunks share Material instances!).
@@ -108,6 +136,17 @@ function mergeGeometries(parts) {
  * Strictly zero external models/textures and zero Math.random().
  */
 export class PropFactory {
+  /**
+   * Step 14: Updates shared village window, streetlamp & forge glow in O(1) for Day/Night transitions.
+   */
+  setNightGlow(nightFactor = 0) {
+    const f = Math.max(0, Math.min(1, nightFactor));
+    _nightWindowMat.emissiveIntensity = 0.06 + f * 1.45;
+    _nightWindowMat.color.setHex(f > 0.35 ? 0xffe09c : 0x3f4e5e);
+    _nightLanternMat.emissiveIntensity = 0.16 + f * 1.85;
+    _forgeEmberMat.emissiveIntensity = 0.85 + f * 1.15;
+  }
+
   buildVistaProxyForLandmark(lm, terrain, paletteKey = 'dawnMeadow') {
     const palette = getPalette(paletteKey);
     const y = terrain.getGroundHeight(lm.x, lm.z);
@@ -343,9 +382,171 @@ export class PropFactory {
       door.position.set(0, 0.95 * s, 2.12 * s);
       g.add(door);
 
+      // Merged warm night-glowing windows (1 draw call for all 4 cottage windows!)
+      const winParts = [];
+      const dObj = new THREE.Object3D();
+      const winSpecs = [
+        [-1.55 * s, 1.8 * s, 2.12 * s, 0.85 * s, 0.85 * s, 0.12 * s],
+        [1.55 * s, 1.8 * s, 2.12 * s, 0.85 * s, 0.85 * s, 0.12 * s],
+        [-2.62 * s, 1.8 * s, 0, 0.12 * s, 0.85 * s, 0.95 * s],
+        [2.62 * s, 1.8 * s, 0, 0.12 * s, 0.85 * s, 0.95 * s],
+      ];
+      for (const [wx, wy, wz, sw, sh, sd] of winSpecs) {
+        dObj.position.set(wx, wy, wz);
+        dObj.rotation.set(0, 0, 0);
+        dObj.scale.set(1, 1, 1);
+        dObj.updateMatrix();
+        winParts.push({ geom: new THREE.BoxGeometry(sw, sh, sd), matrix: dObj.matrix.clone() });
+      }
+      g.add(new THREE.Mesh(mergeGeometries(winParts), _nightWindowMat));
+
       return {
         mesh: g,
         colliders: [{ type: 'box', x: lm.x, z: lm.z, halfW: 2.7 * s, halfD: 2.2 * s, yaw }],
+      };
+    }
+
+    if (lm.type === 'inn') {
+      // Step 14: 2-Story River Lantern Inn with porch awning & night-glowing windows
+      const g = new THREE.Group();
+      g.position.set(lm.x, y, lm.z);
+      g.rotation.y = yaw;
+
+      const wallMat = flatMat(0xd6ceb9);
+      const stoneMat = flatMat(palette.stoneMid);
+      const woodDark = flatMat(palette.woodDark);
+      const roofMat = flatMat(0x7c463d);
+
+      const foundation = new THREE.Mesh(new THREE.BoxGeometry(9.6 * s, 1.1 * s, 7.0 * s), stoneMat);
+      foundation.position.y = 0.45 * s;
+      foundation.receiveShadow = true;
+      g.add(foundation);
+
+      const hull = new THREE.Mesh(new THREE.BoxGeometry(9.2 * s, 5.4 * s, 6.4 * s), wallMat);
+      hull.position.y = 3.55 * s;
+      hull.castShadow = true;
+      hull.receiveShadow = true;
+      g.add(hull);
+
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(6.8 * s, 3.4 * s, 4), roofMat);
+      roof.position.y = 7.9 * s;
+      roof.rotation.y = Math.PI / 4;
+      roof.scale.set(1.22, 1.0, 0.88);
+      roof.castShadow = true;
+      g.add(roof);
+
+      // Merged timber framing, porch columns, awning & hanging inn sign (1 draw call)
+      const trimParts = [];
+      const dObj = new THREE.Object3D();
+      const addTrim = (px, py, pz, bw, bh, bd, rx = 0) => {
+        dObj.position.set(px * s, py * s, pz * s);
+        dObj.rotation.set(rx, 0, 0);
+        dObj.scale.set(1, 1, 1);
+        dObj.updateMatrix();
+        trimParts.push({ geom: new THREE.BoxGeometry(bw * s, bh * s, bd * s), matrix: dObj.matrix.clone() });
+      };
+      addTrim(0, 3.4, 3.24, 9.35, 0.24, 0.14); // mid beam
+      addTrim(0, 1.65, 3.26, 1.4, 2.5, 0.18);  // main door
+      addTrim(0, 3.35, 4.75, 8.6, 0.24, 3.2, 0.16); // cozy front porch awning (covers inn bed!)
+      addTrim(-3.8, 1.7, 6.0, 0.28, 3.4, 0.28); // left porch post
+      addTrim(3.8, 1.7, 6.0, 0.28, 3.4, 0.28);  // right porch post
+      addTrim(2.4, 4.2, 4.1, 0.18, 0.18, 1.6);  // sign bracket
+      addTrim(2.4, 3.55, 4.65, 0.14, 0.95, 1.05); // hanging inn sign
+      g.add(new THREE.Mesh(mergeGeometries(trimParts), woodDark));
+
+      // Merged glowing inn windows (ground + upper floor)
+      const winParts = [];
+      const winCoords = [
+        [-2.7, 2.1, 3.24, 1.25, 1.1],
+        [2.7, 2.1, 3.24, 1.25, 1.1],
+        [-2.8, 4.75, 3.24, 1.15, 1.05],
+        [0, 4.75, 3.24, 1.15, 1.05],
+        [2.8, 4.75, 3.24, 1.15, 1.05],
+      ];
+      for (const [wx, wy, wz, ww, wh] of winCoords) {
+        dObj.position.set(wx * s, wy * s, wz * s);
+        dObj.rotation.set(0, 0, 0);
+        dObj.updateMatrix();
+        winParts.push({ geom: new THREE.BoxGeometry(ww * s, wh * s, 0.14 * s), matrix: dObj.matrix.clone() });
+      }
+      g.add(new THREE.Mesh(mergeGeometries(winParts), _nightWindowMat));
+
+      // Porch lantern orb
+      const lantern = new THREE.Mesh(new THREE.OctahedronGeometry(0.32 * s, 0), _nightLanternMat);
+      lantern.position.set(2.4 * s, 2.88 * s, 4.65 * s);
+      g.add(lantern);
+
+      return {
+        mesh: g,
+        colliders: [{ type: 'box', x: lm.x, z: lm.z, halfW: 4.8 * s, halfD: 3.5 * s, yaw }],
+      };
+    }
+
+    if (lm.type === 'blacksmith') {
+      // Step 14: Open-front Blacksmith Forge with stone chimney, glowing hearth & anvil
+      const g = new THREE.Group();
+      g.position.set(lm.x, y, lm.z);
+      g.rotation.y = yaw;
+
+      const stoneMat = flatMat(palette.stoneMid);
+      const darkStone = flatMat(palette.stoneDark);
+      const woodDark = flatMat(palette.woodDark);
+      const roofMat = flatMat(0x524541);
+      const ironMat = flatMat(0x4c545e, { metalness: 0.45, roughness: 0.45 });
+
+      // Stone forge wall & tall chimney (merged -> 1 draw call)
+      const stoneParts = [];
+      const dObj = new THREE.Object3D();
+      const addStone = (px, py, pz, bw, bh, bd) => {
+        dObj.position.set(px * s, py * s, pz * s);
+        dObj.rotation.set(0, 0, 0);
+        dObj.updateMatrix();
+        stoneParts.push({ geom: new THREE.BoxGeometry(bw * s, bh * s, bd * s), matrix: dObj.matrix.clone() });
+      };
+      addStone(0, 1.8, -1.6, 7.6, 3.8, 2.4);   // back stone wall
+      addStone(-1.8, 4.2, -1.6, 2.2, 5.4, 2.1); // chimney stack
+      addStone(-1.8, 0.9, 0.2, 2.0, 1.8, 1.6);  // hearth base
+      const stoneMesh = new THREE.Mesh(mergeGeometries(stoneParts), stoneMat);
+      stoneMesh.castShadow = true;
+      stoneMesh.receiveShadow = true;
+      g.add(stoneMesh);
+
+      // Glowing forge coals
+      const embers = new THREE.Mesh(new THREE.BoxGeometry(1.3 * s, 0.55 * s, 0.95 * s), _forgeEmberMat);
+      embers.position.set(-1.8 * s, 1.9 * s, 0.35 * s);
+      g.add(embers);
+
+      // Sloped timber workshop roof & posts (merged)
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(8.4 * s, 0.34 * s, 6.4 * s), roofMat);
+      roof.position.set(0, 4.15 * s, 0.65 * s);
+      roof.rotation.x = 0.18;
+      roof.castShadow = true;
+      g.add(roof);
+
+      const postParts = [];
+      for (const px of [-3.6, 3.6]) {
+        dObj.position.set(px * s, 1.9 * s, 3.2 * s);
+        dObj.rotation.set(0, 0, 0);
+        dObj.updateMatrix();
+        postParts.push({ geom: new THREE.BoxGeometry(0.32 * s, 3.8 * s, 0.32 * s), matrix: dObj.matrix.clone() });
+      }
+      g.add(new THREE.Mesh(mergeGeometries(postParts), woodDark));
+
+      // Anvil on stump
+      const stump = new THREE.Mesh(new THREE.CylinderGeometry(0.42 * s, 0.48 * s, 0.72 * s, 6), woodDark);
+      stump.position.set(1.4 * s, 0.36 * s, 1.45 * s);
+      g.add(stump);
+      const anvil = new THREE.Mesh(new THREE.BoxGeometry(0.95 * s, 0.42 * s, 0.48 * s), ironMat);
+      anvil.position.set(1.4 * s, 0.9 * s, 1.45 * s);
+      g.add(anvil);
+
+      const chimneyCap = new THREE.Mesh(new THREE.BoxGeometry(2.5 * s, 0.32 * s, 2.4 * s), darkStone);
+      chimneyCap.position.set(-1.8 * s, 6.95 * s, -1.6 * s);
+      g.add(chimneyCap);
+
+      return {
+        mesh: g,
+        colliders: [{ type: 'box', x: lm.x, z: lm.z, halfW: 3.9 * s, halfD: 2.6 * s, yaw }],
       };
     }
 
@@ -751,6 +952,142 @@ export class PropFactory {
       return {
         mesh: g,
         colliders: [{ type: 'circle', x: prop.x, z: prop.z, radius: 0.55 * s }],
+      };
+    }
+
+    if (prop.type === 'lamp_post') {
+      // Step 14: Village Streetlamp that glows warmly at dusk/night via shared _nightLanternMat
+      const g = new THREE.Group();
+      g.position.set(prop.x, y, prop.z);
+      g.rotation.y = yaw;
+
+      const woodDark = flatMat(palette.woodDark);
+      const dObj = new THREE.Object3D();
+      const postParts = [];
+      const addPart = (px, py, pz, bw, bh, bd) => {
+        dObj.position.set(px * s, py * s, pz * s);
+        dObj.rotation.set(0, 0, 0);
+        dObj.updateMatrix();
+        postParts.push({ geom: new THREE.BoxGeometry(bw * s, bh * s, bd * s), matrix: dObj.matrix.clone() });
+      };
+      addPart(0, 0.25, 0, 0.52, 0.5, 0.52);   // stone/wood base
+      addPart(0, 2.15, 0, 0.2, 4.1, 0.2);     // vertical pole
+      addPart(0.55, 4.05, 0, 1.15, 0.16, 0.16); // overhanging arm
+      addPart(1.02, 3.85, 0, 0.42, 0.1, 0.42);  // lantern cap
+      g.add(new THREE.Mesh(mergeGeometries(postParts), woodDark));
+
+      const bulb = new THREE.Mesh(new THREE.OctahedronGeometry(0.26 * s, 0), _nightLanternMat);
+      bulb.position.set(1.02 * s, 3.56 * s, 0);
+      g.add(bulb);
+
+      return {
+        mesh: g,
+        colliders: [{ type: 'circle', x: prop.x, z: prop.z, radius: 0.35 * s }],
+      };
+    }
+
+    if (prop.type === 'market_stall') {
+      // Step 14: Cozy Village Market Stall (merged timber frame + cloth canopy)
+      const g = new THREE.Group();
+      g.position.set(prop.x, y, prop.z);
+      g.rotation.y = yaw;
+
+      const woodMid = flatMat(palette.woodMid);
+      const clothMat = flatMat(0xb85848);
+      const dObj = new THREE.Object3D();
+      const woodParts = [];
+      const addWood = (px, py, pz, bw, bh, bd) => {
+        dObj.position.set(px * s, py * s, pz * s);
+        dObj.rotation.set(0, 0, 0);
+        dObj.updateMatrix();
+        woodParts.push({ geom: new THREE.BoxGeometry(bw * s, bh * s, bd * s), matrix: dObj.matrix.clone() });
+      };
+      addWood(0, 0.55, 0, 3.4, 1.1, 1.45);    // counter table
+      addWood(-1.55, 1.45, -0.6, 0.16, 2.9, 0.16);
+      addWood(1.55, 1.45, -0.6, 0.16, 2.9, 0.16);
+      addWood(-1.55, 1.32, 0.62, 0.16, 2.6, 0.16);
+      addWood(1.55, 1.32, 0.62, 0.16, 2.6, 0.16);
+      const woodMesh = new THREE.Mesh(mergeGeometries(woodParts), woodMid);
+      woodMesh.receiveShadow = true;
+      g.add(woodMesh);
+
+      const canopy = new THREE.Mesh(new THREE.BoxGeometry(3.8 * s, 0.18 * s, 2.0 * s), clothMat);
+      canopy.position.set(0, 2.82 * s, 0.04 * s);
+      canopy.rotation.x = 0.18;
+      g.add(canopy);
+
+      return {
+        mesh: g,
+        colliders: [{ type: 'box', x: prop.x, z: prop.z, halfW: 1.85 * s, halfD: 0.9 * s, yaw }],
+      };
+    }
+
+    if (prop.type === 'notice_board') {
+      // Step 14: Village Daily Quest Notice Board
+      const g = new THREE.Group();
+      g.position.set(prop.x, y, prop.z);
+      g.rotation.y = yaw;
+
+      const woodDark = flatMat(palette.woodDark);
+      const paperMat = flatMat(0xefe6cc);
+      const dObj = new THREE.Object3D();
+      const woodParts = [];
+      const addWood = (px, py, pz, bw, bh, bd, rx = 0) => {
+        dObj.position.set(px * s, py * s, pz * s);
+        dObj.rotation.set(rx, 0, 0);
+        dObj.updateMatrix();
+        woodParts.push({ geom: new THREE.BoxGeometry(bw * s, bh * s, bd * s), matrix: dObj.matrix.clone() });
+      };
+      addWood(-1.05, 1.35, 0, 0.2, 2.7, 0.2);
+      addWood(1.05, 1.35, 0, 0.2, 2.7, 0.2);
+      addWood(0, 1.8, 0, 2.1, 1.35, 0.14);
+      addWood(0, 2.68, 0, 2.55, 0.22, 0.72, 0.12);
+      g.add(new THREE.Mesh(mergeGeometries(woodParts), woodDark));
+
+      const papers = [];
+      for (const [px, py] of [
+        [-0.55, 1.95],
+        [0.05, 1.82],
+        [0.58, 1.92],
+      ]) {
+        dObj.position.set(px * s, py * s, 0.09 * s);
+        dObj.rotation.set(0, 0, 0);
+        dObj.updateMatrix();
+        papers.push({ geom: new THREE.BoxGeometry(0.42 * s, 0.52 * s, 0.04 * s), matrix: dObj.matrix.clone() });
+      }
+      g.add(new THREE.Mesh(mergeGeometries(papers), paperMat));
+
+      return {
+        mesh: g,
+        colliders: [{ type: 'box', x: prop.x, z: prop.z, halfW: 1.2 * s, halfD: 0.35 * s, yaw }],
+      };
+    }
+
+    if (prop.type === 'stone_wall') {
+      // Step 14: Low merged village perimeter stone wall
+      const g = new THREE.Group();
+      g.position.set(prop.x, y, prop.z);
+      g.rotation.y = yaw;
+
+      const stoneMat = flatMat(palette.stoneMid);
+      const dObj = new THREE.Object3D();
+      const parts = [];
+      const addPart = (px, py, pz, bw, bh, bd) => {
+        dObj.position.set(px * s, py * s, pz * s);
+        dObj.rotation.set(0, 0, 0);
+        dObj.updateMatrix();
+        parts.push({ geom: new THREE.BoxGeometry(bw * s, bh * s, bd * s), matrix: dObj.matrix.clone() });
+      };
+      addPart(0, 0.65, 0, 9.6, 1.3, 0.75);
+      addPart(-4.8, 0.88, 0, 1.05, 1.75, 1.05);
+      addPart(4.8, 0.88, 0, 1.05, 1.75, 1.05);
+      const wallMesh = new THREE.Mesh(mergeGeometries(parts), stoneMat);
+      wallMesh.receiveShadow = true;
+      g.add(wallMesh);
+
+      return {
+        mesh: g,
+        colliders: [{ type: 'box', x: prop.x, z: prop.z, halfW: 5.2 * s, halfD: 0.52 * s, yaw }],
       };
     }
 

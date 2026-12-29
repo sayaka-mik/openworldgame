@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { PLAYER_CONFIG } from '../config/constants.js';
 import { AMBIENT_NPC_DEFS, QUEST_DEFS } from '../world/quests.js';
+import { DAILY_NPC_DEFS } from '../world/dailyQuests.js';
 
 function flatMat(color, extra = {}) {
   return new THREE.MeshStandardMaterial({
@@ -56,11 +57,14 @@ export class NpcManager {
     this.questItems = [];
     this.sleepCheckTimer = 0;
 
-    // Shared marker textures (3 total -> zero duplicate canvases)
+    // Shared marker textures (story gold vs daily cyan -> zero duplicate canvases)
     this.markerTextures = {
       available: createMarkerTexture('!', '#ffd859', 'rgba(20, 24, 30, 0.88)'),
       active: createMarkerTexture('?', '#9aa8b5', 'rgba(20, 24, 30, 0.82)'),
       ready: createMarkerTexture('?', '#ffdd66', 'rgba(46, 36, 12, 0.94)'),
+      daily_available: createMarkerTexture('!', '#6be8ff', 'rgba(14, 30, 40, 0.9)'),
+      daily_active: createMarkerTexture('?', '#9aa8b5', 'rgba(20, 24, 30, 0.82)'),
+      daily_ready: createMarkerTexture('?', '#78f5d2', 'rgba(12, 42, 36, 0.94)'),
     };
 
     this._buildAllNpcs();
@@ -163,11 +167,11 @@ export class NpcManager {
       bodyPivot.add(tip);
     }
 
-    // Overhead quest status marker billboard (for quest NPCs)
+    // Overhead quest status marker billboard (for story & daily quest NPCs)
     let markerMesh = null;
-    if (def.questId) {
+    if (def.questId || def.isDailyNpc) {
       const mat = new THREE.MeshBasicMaterial({
-        map: this.markerTextures.available,
+        map: def.isDailyNpc ? this.markerTextures.daily_available : this.markerTextures.available,
         transparent: true,
         side: THREE.DoubleSide,
         depthWrite: false,
@@ -196,10 +200,31 @@ export class NpcManager {
     for (const q of QUEST_DEFS) {
       this.npcs.push(this._buildNpcMesh({ ...q.npc, questId: q.id, isAmbient: false }));
     }
+    for (const dailyNpc of DAILY_NPC_DEFS) {
+      this.npcs.push(
+        this._buildNpcMesh({
+          id: dailyNpc.id,
+          name: dailyNpc.name,
+          role: dailyNpc.role,
+          x: dailyNpc.x,
+          z: dailyNpc.z,
+          yaw: dailyNpc.yaw,
+          pose: dailyNpc.pose,
+          prop: dailyNpc.prop,
+          colors: dailyNpc.colors,
+          isDailyNpc: true,
+          isAmbient: false,
+        })
+      );
+    }
   }
 
   _buildAllQuestItems() {
-    for (const q of QUEST_DEFS) {
+    const allQuestEntries = [...QUEST_DEFS];
+    for (const dNpc of DAILY_NPC_DEFS) {
+      for (const q of dNpc.pool) allQuestEntries.push(q);
+    }
+    for (const q of allQuestEntries) {
       for (const obj of q.objectives) {
         if (obj.type !== 'RETRIEVE_ITEM') continue;
         const [ix, iz] = obj.itemPos;
@@ -209,15 +234,21 @@ export class NpcManager {
         g.position.set(ix, iy, iz);
 
         const isTablet = obj.itemId.includes('tablet');
+        const isCrate = obj.itemId.includes('supply') || obj.itemId.includes('oil');
         const mainMesh = isTablet
           ? new THREE.Mesh(
               new THREE.BoxGeometry(0.75, 0.95, 0.22),
               flatMat(0x9fb5c2, { emissive: 0x5cd2eb, emissiveIntensity: 0.45 })
             )
-          : new THREE.Mesh(
-              new THREE.DodecahedronGeometry(0.42, 0),
-              flatMat(0x7ac776, { emissive: 0x55d47a, emissiveIntensity: 0.45 })
-            );
+          : isCrate
+            ? new THREE.Mesh(
+                new THREE.BoxGeometry(0.78, 0.68, 0.78),
+                flatMat(0xa67c52, { emissive: 0xffc864, emissiveIntensity: 0.42 })
+              )
+            : new THREE.Mesh(
+                new THREE.DodecahedronGeometry(0.42, 0),
+                flatMat(0x7ac776, { emissive: 0x55d47a, emissiveIntensity: 0.45 })
+              );
         mainMesh.position.y = 0.55;
         g.add(mainMesh);
 
@@ -273,7 +304,8 @@ export class NpcManager {
         npc.markerMesh.visible = false;
       } else {
         npc.markerMesh.visible = true;
-        npc.markerMesh.material.map = this.markerTextures[status];
+        const texKey = npc.isDailyNpc ? `daily_${status}` : status;
+        npc.markerMesh.material.map = this.markerTextures[texKey] || this.markerTextures[status];
         npc.markerMesh.material.needsUpdate = true;
       }
     }
@@ -316,8 +348,9 @@ export class NpcManager {
     }
     if (target.type === 'npc') {
       const status = this.questSystem.getNpcMarkerStatus(target.id);
-      if (status === 'ready') return `${target.name} — 의뢰 완료 보고`;
-      if (status === 'available') return `${target.name} — 의뢰 확인하기`;
+      const prefix = target.isDailyNpc ? '일일 의뢰' : '의뢰';
+      if (status === 'ready') return `${target.name} — ${prefix} 완료 보고`;
+      if (status === 'available') return `${target.name} — ${prefix} 확인하기`;
       const lastChar = target.name.charCodeAt(target.name.length - 1);
       const hasBatchim = lastChar >= 0xac00 && lastChar <= 0xd7a3 && (lastChar - 0xac00) % 28 !== 0;
       return `${target.name}${hasBatchim ? '과' : '와'} 대화하기`;

@@ -144,6 +144,27 @@ export const EASTERN_PLAINS_MACRO = {
         [-320, -420, 26.5], // West Foothill High Outcrop
       ],
     },
+    // Step 14: Central River Town southern village plaza roads (flat terrain & tree-clear)
+    {
+      id: 'central_village_spine',
+      width: 7.2,
+      corridorWidth: 28,
+      points: [
+        [0, 320, 2.4],
+        [0, 355, 2.4],
+        [0, 386, 2.4],
+      ],
+    },
+    {
+      id: 'central_village_plaza_cross',
+      width: 6.2,
+      corridorWidth: 26,
+      points: [
+        [-26, 355, 2.4],
+        [0, 355, 2.4],
+        [26, 355, 2.4],
+      ],
+    },
   ],
 
   // Walkable Arched Wooden Bridges spanning the river
@@ -190,13 +211,13 @@ export const EASTERN_PLAINS_MACRO = {
     {
       id: 'central_river_town',
       name: '중부 강변 마을',
-      zoneRadius: 68,
+      zoneRadius: 96,
       x: 0,
       z: 320,
-      padRadius: 26,
-      padBlend: 32,
+      padRadius: 36,
+      padBlend: 34,
       targetY: 2.4,
-      clearRadius: 34,
+      clearRadius: 56,
       bgm: 'meadow',
       mapIcon: 'bonfire',
       bonfire: {
@@ -206,15 +227,46 @@ export const EASTERN_PLAINS_MACRO = {
         z: 320,
         discoveredByDefault: true,
       },
+      beds: [
+        {
+          id: 'bed_central_inn',
+          name: '강변 여관 침대',
+          x: -13.8,
+          z: 354,
+          yaw: Math.PI / 2,
+        },
+      ],
       landmarks: [
         { id: 'central_town_arch_n', type: 'ruin_arch', x: -8, z: 296, yaw: 0.15, scale: 1.05 },
-        { id: 'central_town_house_w', type: 'cottage', x: -17, z: 328, yaw: 0.9, scale: 1.15 },
-        { id: 'central_town_house_s', type: 'cottage', x: 15, z: 338, yaw: -0.6, scale: 1.05 },
+        // Step 14: Full Southern Village Expansion (Inn, Blacksmith & 5 Cozy Cottages)
+        { id: 'central_town_inn', type: 'inn', x: -21, z: 354, yaw: Math.PI / 2, scale: 1.05 },
+        { id: 'central_town_blacksmith', type: 'blacksmith', x: 22, z: 356, yaw: -Math.PI / 2, scale: 1.05 },
+        { id: 'central_town_house_nw', type: 'cottage', x: -24, z: 330, yaw: 0.85, scale: 1.08 },
+        { id: 'central_town_house_ne', type: 'cottage', x: 24, z: 332, yaw: -0.85, scale: 1.05 },
+        { id: 'central_town_house_sw', type: 'cottage', x: -24, z: 380, yaw: 0.55, scale: 1.05 },
+        { id: 'central_town_house_se', type: 'cottage', x: 24, z: 380, yaw: -0.55, scale: 1.08 },
+        { id: 'central_town_house_s', type: 'cottage', x: 0, z: 393, yaw: Math.PI, scale: 1.08 },
       ],
       props: [
         { type: 'signpost', x: 6, z: 312 },
         { type: 'brazier', x: -11, z: 312, scale: 0.95 },
+        { type: 'notice_board', x: 9.2, z: 336, yaw: -0.45, scale: 1.05 },
+        { type: 'market_stall', x: -11, z: 372, yaw: 0.3, scale: 1.0 },
+        { type: 'market_stall', x: 11, z: 372, yaw: -0.3, scale: 1.0 },
         { type: 'crate', x: 10, z: 328, yaw: 0.4, scale: 1.0 },
+        { type: 'crate', x: -14, z: 374, yaw: 0.7, scale: 0.9 },
+        // Night-glowing Village Streetlamps lining the central square
+        { type: 'lamp_post', x: -8.5, z: 329, yaw: 0 },
+        { type: 'lamp_post', x: 8.5, z: 329, yaw: Math.PI },
+        { type: 'lamp_post', x: -8.5, z: 351, yaw: 0 },
+        { type: 'lamp_post', x: 8.5, z: 351, yaw: Math.PI },
+        { type: 'lamp_post', x: -8.5, z: 373, yaw: 0 },
+        { type: 'lamp_post', x: 8.5, z: 373, yaw: Math.PI },
+        // Low Stone Walls framing village outer perimeter
+        { type: 'stone_wall', x: -33, z: 356, yaw: Math.PI / 2, scale: 1.2 },
+        { type: 'stone_wall', x: 33, z: 356, yaw: Math.PI / 2, scale: 1.2 },
+        { type: 'stone_wall', x: -15, z: 396, yaw: 0, scale: 1.1 },
+        { type: 'stone_wall', x: 15, z: 396, yaw: 0, scale: 1.1 },
       ],
     },
     {
