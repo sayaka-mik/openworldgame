@@ -15,6 +15,7 @@ import { ACTIVE_WORLD_MACRO } from './world/worldRegistry.js';
 import { generateFieldMonsterPacks } from './world/monsterPcg.js';
 import { buildSkylineMountainRing } from './world/skylineRing.js';
 import { MATERIAL_LABELS, PlayerStats, SKILL_META } from './gameplay/stats.js';
+import { ARTIFACT_RARITIES, ArtifactSystem } from './gameplay/artifacts.js';
 import { SkillSystem } from './gameplay/skills.js';
 import { Player } from './gameplay/player.js';
 import { InteractableManager } from './gameplay/interactables.js';
@@ -104,8 +105,11 @@ class GameApp {
       .map((p) => p.bonfire.id);
     this.interactables.loadState(saved, defaultBonfires);
 
-    // 3. Stats, Skills & Chunked Macro World Manager
+    // 3. Stats, Artifacts, Skills & Chunked Macro World Manager
     this.stats = new PlayerStats(saved?.stats);
+    this.artifactSystem = new ArtifactSystem(saved?.artifacts);
+    this.stats.setArtifactSystem(this.artifactSystem);
+    this.activeTrial = null;
     this.skillSystem = new SkillSystem({
       scene: this.worldRoot,
       terrain: this.terrain,
@@ -170,6 +174,7 @@ class GameApp {
       onNewDay: (day, reason) => this._onNewDay(day, reason),
     });
     this.dayNight.loadState(saved?.dayNight);
+    this.artifactSystem.loadState(saved?.artifacts, this.dayNight.day);
     this.isSleeping = false;
 
     // Step 09 + Step 14: Declarative Story + Daily Quest System + Village/Field NPCs
@@ -220,7 +225,15 @@ class GameApp {
     this.hud = new HUD();
 
     this.statModal = new StatModal(this.stats, {
+      artifactSystem: this.artifactSystem,
       onOpenChange: () => this._syncModalState(),
+      onArtifactChanged: (msg, kind = '') => {
+        if (this.player) {
+          this.player.hp = Math.min(this.player.hp, this.stats.maxHp);
+        }
+        this._persistState();
+        if (msg) this.hud.showToast(msg, kind);
+      },
       onSkillUpgraded: (key, newLv) => {
         this.audio.playUiClick();
         this._persistState();
@@ -929,6 +942,12 @@ class GameApp {
       return;
     }
 
+    // Step 16: Near Artifact Trial Altar -> Start Daily 2-Wave Artifact Trial!
+    if (nearest.type === 'trial_altar') {
+      this._startArtifactTrial();
+      return;
+    }
+
     // Near Chest: open chest
     if (nearest.type === 'chest') {
       const res = this.interactables.openChest(nearest);
@@ -989,12 +1008,144 @@ class GameApp {
     if (this.questSystem) {
       this.questSystem.setDay(day, true);
     }
+    if (this.artifactSystem) {
+      this.artifactSystem.onNewDay(day);
+    }
     if (this.npcManager) {
       this.npcManager.refreshQuestVisuals();
     }
     if (reason === 'natural') {
-      this.hud.showToast(`Day ${day} 새벽이 밝았습니다! 마을 일일 의뢰가 새로 갱신되었습니다.`, 'xp');
+      this.hud.showToast(`Day ${day} 새벽! 일일 의뢰 & 성유물 도전(3/3)이 새로 충전되었습니다.`, 'xp');
     }
+    this._persistState();
+  }
+
+  _startArtifactTrial() {
+    if (this.activeTrial) {
+      this.hud.showToast('이미 성유물 도전이 진행 중입니다!', 'warn');
+      return;
+    }
+    if (!this.artifactSystem.canStartTrial()) {
+      this.hud.showToast('오늘 성유물 도전 횟수(3/3)를 모두 사용했습니다. 여관 침대에서 자면 충전됩니다!', 'warn');
+      return;
+    }
+    this.artifactSystem.consumeTrialAttempt();
+    this.audio.playLevelUp();
+
+    const arenaX = -48;
+    const arenaZ = 336;
+    const playerStartX = -36;
+    const playerStartZ = 336;
+
+    this.player.position.set(playerStartX, this.terrain.getGroundHeight(playerStartX, playerStartZ), playerStartZ);
+    this.player.yaw = -Math.PI / 2;
+    this.player.hp = Math.min(this.stats.maxHp, Math.max(this.player.hp, Math.round(this.stats.maxHp * 0.85)));
+    this.cameraController.initialized = false;
+
+    this.activeTrial = {
+      wave: 1,
+      totalWaves: 2,
+      arenaX,
+      arenaZ,
+      enemies: [],
+    };
+    this._spawnTrialWave(1);
+    this.vfx.spawnShockwaveRing(arenaX, arenaZ, 12, 0xc78aff, 0.7);
+    this.hud.showZoneBanner('성유물 도전 · Wave 1 / 2', `잔여 횟수 ${this.artifactSystem.dailyTrialsRemaining}/3`);
+    this.hud.showToast('성유물 도전 시작! 2웨이브 정예를 처치해 성유물을 획득하세요!', 'xp');
+    this._persistState();
+  }
+
+  _spawnTrialWave(waveNum) {
+    if (!this.activeTrial) return;
+    const { arenaX, arenaZ } = this.activeTrial;
+    const deps = {
+      scene: this.worldRoot,
+      terrain: this.terrain,
+      collision: this.collision,
+      vfx: this.vfx,
+      camera: this.camera,
+      cameraController: this.cameraController,
+      worldLevel: this.stats.worldLevel,
+      playerLevel: this.stats.level,
+    };
+
+    const waveDefs =
+      waveNum === 1
+        ? [
+            { archetype: 'raider', x: arenaX - 2, z: arenaZ - 4, level: 2, zoneLevelOffset: 1 },
+            { archetype: 'raider', x: arenaX - 2, z: arenaZ + 4, level: 2, zoneLevelOffset: 1 },
+            { archetype: 'feral_hound', x: arenaX + 3, z: arenaZ, level: 2, zoneLevelOffset: 1 },
+          ]
+        : [
+            { archetype: 'ruin_construct', x: arenaX - 3, z: arenaZ, level: 4, zoneLevelOffset: 2 },
+            { archetype: 'shield_raider', x: arenaX + 2, z: arenaZ - 4.5, level: 3, zoneLevelOffset: 1 },
+            { archetype: 'shaman', x: arenaX + 2, z: arenaZ + 4.5, level: 3, zoneLevelOffset: 1 },
+          ];
+
+    const spawned = [];
+    for (let i = 0; i < waveDefs.length; i++) {
+      const def = waveDefs[i];
+      const factory = ENEMY_FACTORIES[def.archetype];
+      if (!factory) continue;
+      const enemy = factory(
+        {
+          ...def,
+          yaw: Math.PI / 2,
+          uid: `trial:w${waveNum}:${Date.now()}:${i}`,
+          encounterId: 'artifact_trial',
+          leashRadius: 42,
+        },
+        deps
+      );
+      enemy.isTrialEnemy = true;
+      enemy.state = 'CHASE';
+      enemy.root.visible = true;
+      spawned.push(enemy);
+      this.enemies.push(enemy);
+    }
+    this.activeTrial.wave = waveNum;
+    this.activeTrial.enemies = spawned;
+  }
+
+  _cleanupActiveTrial() {
+    if (!this.activeTrial) return;
+    for (const enemy of this.activeTrial.enemies) {
+      enemy.dispose();
+      const idx = this.enemies.indexOf(enemy);
+      if (idx >= 0) this.enemies.splice(idx, 1);
+    }
+    this.activeTrial = null;
+  }
+
+  _completeArtifactTrial() {
+    this._cleanupActiveTrial();
+    this.audio.playLevelUp();
+
+    const wl = this.stats.worldLevel;
+    const art1 = this.artifactSystem.generateArtifact(wl);
+    const art2 = this.artifactSystem.generateArtifact(wl);
+    const r1 = ARTIFACT_RARITIES[art1.rarity].label;
+    const r2 = ARTIFACT_RARITIES[art2.rarity].label;
+
+    const scaledXp = Math.round(220 * this.stats.rewardMultiplier);
+    const lvRes = this.stats.addXp(scaledXp);
+    const trialDrops = { turbidCrystal: 6, raiderMark: 4 };
+    if (wl >= 1) trialDrops.giantCore = 1;
+    if (Math.random() < 0.4) trialDrops.protectionScroll = 1;
+    const gainedDrops = this.stats.addDrops(trialDrops);
+
+    if (lvRes.levelsGained > 0) {
+      this.player.onLevelUp(lvRes.hpDelta);
+      this._syncAllEnemyScaling(false);
+    }
+
+    this.vfx.spawnHealBurst(this.player.position, 0xc78aff, 0xffe48a, 28);
+    this.hud.showZoneBanner('성유물 도전 클리어!', `[${r1}] ${this.artifactSystem.getDisplayName(art1)} 등 2종 획득`);
+    this.hud.showToast(
+      `성유물 획득: [${r1}] ${this.artifactSystem.getDisplayName(art1)}, [${r2}] ${this.artifactSystem.getDisplayName(art2)} · +${scaledXp} XP${this._formatDropsText(gainedDrops)}`,
+      'xp'
+    );
     this._persistState();
   }
 
@@ -1041,6 +1192,8 @@ class GameApp {
     this.interactables.clearedEncounters.clear();
     this.interactables.discoveredBonfires.clear();
     if (this.dayNight) this.dayNight.reset();
+    if (this.artifactSystem) this.artifactSystem.resetAll();
+    this._cleanupActiveTrial();
     if (this.questSystem) this.questSystem.resetAll();
     if (this.npcManager) this.npcManager.refreshQuestVisuals();
     for (const poi of this.macro.pois || []) {
@@ -1070,6 +1223,7 @@ class GameApp {
   _persistState() {
     this.saveSystem.save({
       stats: this.stats.serialize(),
+      artifacts: this.artifactSystem ? this.artifactSystem.serialize() : null,
       cameraSettings: this.cameraController.getInvertSettings(),
       questData: this.questSystem ? this.questSystem.serialize() : null,
       dayNight: this.dayNight ? this.dayNight.serialize() : null,
@@ -1119,8 +1273,35 @@ class GameApp {
     this.skillSystem.addEnergy(SKILL_ENERGY_CONFIG.ON_KILL);
 
     const lvRes = this.stats.addXp(enemy.xpReward);
-    const gainedDrops = this.stats.addDrops(enemy.drops);
+    const dropPayload = { ...(enemy.drops || {}) };
+    // Step 16: Boss & Ruin Construct chance to drop Protection Scroll
+    if (enemy.isBoss && Math.random() < 0.45) {
+      dropPayload.protectionScroll = (dropPayload.protectionScroll || 0) + 1;
+    } else if (enemy.archetype === 'ruin_construct' && Math.random() < 0.2) {
+      dropPayload.protectionScroll = (dropPayload.protectionScroll || 0) + 1;
+    }
+    const gainedDrops = this.stats.addDrops(dropPayload);
     const dropStr = this._formatDropsText(gainedDrops);
+
+    // Step 16: Progress Active 2-Wave Artifact Trial!
+    if (enemy.isTrialEnemy && this.activeTrial) {
+      const remaining = this.activeTrial.enemies.filter((e) => !e.dead);
+      if (remaining.length === 0) {
+        if (this.activeTrial.wave < this.activeTrial.totalWaves) {
+          for (const oldE of this.activeTrial.enemies) {
+            oldE.dispose();
+            const idx = this.enemies.indexOf(oldE);
+            if (idx >= 0) this.enemies.splice(idx, 1);
+          }
+          this._spawnTrialWave(this.activeTrial.wave + 1);
+          this.audio.playLevelUp();
+          this.hud.showZoneBanner('성유물 도전 · Wave 2 / 2', '유적 정예 출현!');
+          this.hud.showToast('Wave 1 돌파! Wave 2 유적 정예가 출현했습니다!', 'warn');
+        } else {
+          this._completeArtifactTrial();
+        }
+      }
+    }
 
     if (enemy.isBoss) {
       const isFirstClear = !this.interactables.defeatedBosses.has(enemy.encounterId);
@@ -1200,6 +1381,7 @@ class GameApp {
         );
       }
       this.deathRespawnTimer = 2.4;
+      this._cleanupActiveTrial();
       this.hud.setDeathVisible(true);
     }
   }
@@ -1318,7 +1500,10 @@ class GameApp {
         ? null
         : npcTarget
           ? this.npcManager.getPromptText(npcTarget)
-          : this.interactables.getPromptText(nearest);
+          : this.interactables.getPromptText(nearest, {
+              trialActive: Boolean(this.activeTrial),
+              trialsRemaining: this.artifactSystem?.dailyTrialsRemaining ?? 0,
+            });
     this.hud.updateInteractPrompt(promptText);
     if (this.mobileControls) this.mobileControls.syncInteractPrompt(promptText);
 

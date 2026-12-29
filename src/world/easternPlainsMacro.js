@@ -236,6 +236,15 @@ export const EASTERN_PLAINS_MACRO = {
           yaw: Math.PI / 2,
         },
       ],
+      trialAltars: [
+        {
+          id: 'altar_central_artifact_trial',
+          name: '성유물 도전 제단',
+          x: -11.5,
+          z: 337,
+          yaw: 0.4,
+        },
+      ],
       landmarks: [
         { id: 'central_town_arch_n', type: 'ruin_arch', x: -8, z: 296, yaw: 0.15, scale: 1.05 },
         // Step 14: Full Southern Village Expansion (Inn, Blacksmith & 5 Cozy Cottages)

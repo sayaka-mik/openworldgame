@@ -405,9 +405,18 @@
         <div class="stat-card-header">
           <div>
             <div class="stat-eyebrow">모험가 성장 메뉴 · [F] 또는 상단 [성장] 버튼</div>
-            <h2 class="stat-title">스킬 성장 · 돌파 · 월드 등급</h2>
+            <h2 class="stat-title">스킬 성장 · 돌파 · 성유물</h2>
           </div>
           <button class="close-btn" id="stat-close-btn" type="button">닫기</button>
+        </div>
+
+        <div class="modal-tab-bar" role="tablist">
+          <button class="modal-tab-btn active" id="tab-btn-skills" type="button">
+            ✦ 스킬 · 돌파 · 월드 등급
+          </button>
+          <button class="modal-tab-btn" id="tab-btn-artifacts" type="button">
+            ❖ 성유물 · 무한 강화 <span class="tab-count-pill" id="tab-art-count">0/3</span>
+          </button>
         </div>
 
         <div class="stat-summary-bar">
@@ -428,7 +437,7 @@
           </div>
         </div>
 
-        <div class="modal-columns">
+        <div class="modal-columns" id="panel-tab-skills">
           <!-- Left: 4 Skills Upgrade + Free Reset -->
           <div class="modal-col-left">
             <div class="section-head">
@@ -472,6 +481,36 @@
 
             <div class="modal-footer-actions">
               <button class="danger-btn" id="modal-reset-save-btn" type="button">저장 초기화</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Step 16: Artifacts 3-Slot, 2-Set Synergy & Infinite Enhance Tab -->
+        <div class="modal-columns artifact-columns hidden" id="panel-tab-artifacts">
+          <div class="modal-col-left">
+            <div class="section-head">
+              <h3>장착 성유물 (3부위)</h3>
+              <span class="trial-pill" id="art-trials-badge">일일 도전 3 / 3</span>
+            </div>
+            <div class="art-slot-grid" id="art-equipped-slots"></div>
+            <div class="art-set-banner" id="art-set-synergy"></div>
+
+            <div class="section-head" style="margin-top: 12px;">
+              <h3>성유물 가방</h3>
+              <span class="summary-sub" id="art-bag-count">보유 0개 · 마을 도전 제단에서 획득</span>
+            </div>
+            <div class="art-bag-list" id="art-bag-list"></div>
+          </div>
+
+          <div class="modal-col-right">
+            <div class="panel-box art-forge-box" id="art-forge-panel"></div>
+
+            <div class="panel-box">
+              <div class="section-head">
+                <h3>성유물 합산 스탯 (하드캡)</h3>
+                <span class="summary-sub">장착 + 2세트 반영</span>
+              </div>
+              <div class="art-totals-grid" id="art-totals-grid"></div>
             </div>
           </div>
         </div>

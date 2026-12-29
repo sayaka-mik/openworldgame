@@ -190,6 +190,27 @@ export class PlayerStats {
 
     // Active skill assigned to E shortcut; remaining 2 active skills map to 1 and 2
     this.eSkill = ACTIVE_SKILL_KEYS.includes(saved?.eSkill) ? saved.eSkill : 'flash';
+    this.artifactSystem = null;
+  }
+
+  setArtifactSystem(artifactSystem) {
+    this.artifactSystem = artifactSystem;
+  }
+
+  get artifactTotals() {
+    if (this.artifactSystem) return this.artifactSystem.getTotals();
+    return {
+      atkPct: 0,
+      flatAtk: 0,
+      hpPct: 0,
+      flatHp: 0,
+      dmgPct: 0,
+      erPct: 0,
+      cdrPct: 0,
+      drPct: 0,
+      activeSet: null,
+      cappedFlags: {},
+    };
   }
 
   setESkill(skillKey) {
@@ -215,12 +236,22 @@ export class PlayerStats {
     return bindings[1] === skillKey ? '1' : '2';
   }
 
-  get maxHp() {
+  get rawMaxHp() {
     return PROGRESSION_CONFIG.BASE_MAX_HP + (this.level - 1) * PROGRESSION_CONFIG.HP_PER_LEVEL;
   }
 
-  get baseAtk() {
+  get rawBaseAtk() {
     return PROGRESSION_CONFIG.BASE_ATK + (this.level - 1) * PROGRESSION_CONFIG.ATK_PER_LEVEL;
+  }
+
+  get maxHp() {
+    const art = this.artifactTotals;
+    return Math.max(1, Math.round(this.rawMaxHp * (1 + art.hpPct / 100) + art.flatHp));
+  }
+
+  get baseAtk() {
+    const art = this.artifactTotals;
+    return Math.max(1, Math.round(this.rawBaseAtk * (1 + art.atkPct / 100) + art.flatAtk));
   }
 
   get requiredLevelXp() {

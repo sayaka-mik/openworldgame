@@ -88,7 +88,9 @@ export class SkillSystem {
 
   getCooldownDuration(key) {
     const lv = this.stats.skills[key] || 1;
-    return getSkillSpec(key, lv).cooldown;
+    const baseCd = getSkillSpec(key, lv).cooldown;
+    const cdrPct = Math.min(80, this.stats.artifactTotals?.cdrPct || 0);
+    return Math.max(1.0, Math.round(baseCd * (1 - cdrPct / 100) * 100) / 100);
   }
 
   isEnchanted() {
@@ -128,21 +130,31 @@ export class SkillSystem {
       const cSpec = getSkillSpec('crimson', this.stats.skills.crimson || 1);
       mult *= 1 + cSpec.baseBonus + this.fanfareStacks * 0.025;
     }
+    const artDmgPct = Math.min(300, this.stats.artifactTotals?.dmgPct || 0);
+    if (artDmgPct > 0) {
+      mult *= 1 + artDmgPct / 100;
+    }
     return mult;
   }
 
   getIncomingDamageMultiplier() {
+    let totalDr = Math.min(0.75, (this.stats.artifactTotals?.drPct || 0) / 100);
     if (this.waterTimer > 0 && this.stats.skills.water >= 4) {
-      return 0.85;
+      totalDr += 0.15;
     }
-    return 1.0;
+    // Strict 75% combined DR hard cap
+    return Math.max(0.25, 1 - Math.min(0.75, totalDr));
   }
 
   addEnergy(baseAmount) {
     if (baseAmount <= 0) return;
     let mult = 1.0;
     if (this.crimsonTimer > 0 && this.stats.skills.crimson >= 4) {
-      mult = 1.3;
+      mult *= 1.3;
+    }
+    const artErPct = Math.min(250, this.stats.artifactTotals?.erPct || 0);
+    if (artErPct > 0) {
+      mult *= 1 + artErPct / 100;
     }
     this.energy = Math.min(SKILL_ENERGY_CONFIG.MAX_ENERGY, this.energy + baseAmount * mult);
   }

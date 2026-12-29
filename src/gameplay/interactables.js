@@ -131,6 +131,14 @@ export class InteractableManager {
           this._createBed({ ...bed, type: 'bed' }, y, palette, chunkKey)
         );
       }
+      for (const altar of poi.trialAltars || []) {
+        if (this.items.has(altar.id)) continue;
+        const y = this.terrain.getGroundHeight(altar.x, altar.z);
+        this.items.set(
+          altar.id,
+          this._createTrialAltar({ ...altar, type: 'trial_altar' }, y, palette, chunkKey)
+        );
+      }
     }
   }
 
@@ -368,6 +376,64 @@ export class InteractableManager {
     };
   }
 
+  _createTrialAltar(def, y, palette, regionKey) {
+    // Step 16: Glowing Violet-Gold Artifact Trial Altar in Central River Town
+    const g = new THREE.Group();
+    g.position.set(def.x, y, def.z);
+    g.rotation.y = def.yaw || 0;
+
+    const stoneDark = flatMat(palette.stoneDark);
+    const stoneLight = flatMat(palette.stoneLight);
+    const crystalMat = flatMat(0xc78aff, {
+      emissive: 0x9b5de5,
+      emissiveIntensity: 0.95,
+      roughness: 0.22,
+    });
+
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(1.55, 1.85, 0.45, 8), stoneDark);
+    base.position.y = 0.22;
+    base.receiveShadow = true;
+    g.add(base);
+
+    const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.15, 0.95, 6), stoneLight);
+    plinth.position.y = 0.85;
+    plinth.castShadow = true;
+    g.add(plinth);
+
+    const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.56, 0), crystalMat);
+    crystal.scale.set(0.85, 1.45, 0.85);
+    crystal.position.y = 2.25;
+    g.add(crystal);
+
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(1.05, 0.06, 6, 18),
+      new THREE.MeshBasicMaterial({
+        color: 0xffd570,
+        transparent: true,
+        opacity: 0.78,
+      })
+    );
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = 2.2;
+    g.add(ring);
+
+    this.scene.add(g);
+
+    return {
+      ...def,
+      type: 'trial_altar',
+      regionKey,
+      position: new THREE.Vector3(def.x, y, def.z),
+      group: g,
+      animate: (time) => {
+        crystal.rotation.y = time * 1.4;
+        crystal.position.y = 2.25 + Math.sin(time * 2.6) * 0.16;
+        ring.rotation.z = -time * 0.9;
+        ring.position.y = 2.22 + Math.sin(time * 2.6) * 0.12;
+      },
+    };
+  }
+
   getNearestInteractable(playerPos) {
     let best = null;
     let bestDist = PLAYER_CONFIG.INTERACT_RANGE;
@@ -382,7 +448,7 @@ export class InteractableManager {
     return best;
   }
 
-  getPromptText(item) {
+  getPromptText(item, extra = null) {
     if (!item) return null;
     if (item.type === 'bonfire') {
       if (!this.discoveredBonfires.has(item.id)) {
@@ -401,6 +467,12 @@ export class InteractableManager {
     }
     if (item.type === 'bed') {
       return `${item.name} — 잠자고 다음 날 아침 맞이하기 (체력 회복)`;
+    }
+    if (item.type === 'trial_altar') {
+      if (extra?.trialActive) return `${item.name} — 도전 진행 중!`;
+      const rem = extra?.trialsRemaining ?? 3;
+      if (rem <= 0) return `${item.name} — 오늘 도전 횟수 소진 (내일 아침 3/3 충전)`;
+      return `${item.name} — 일일 성유물 도전 시작 (${rem}/3회 남음)`;
     }
     return null;
   }
