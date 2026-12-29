@@ -216,6 +216,18 @@ export const EASTERN_PLAINS_MACRO = {
         { type: 'brazier', x: -11, z: 312, scale: 0.95 },
         { type: 'crate', x: 10, z: 328, yaw: 0.4, scale: 1.0 },
       ],
+      // Temporary Step 07 test clearing showcase (removed in Step 08 ecosystem overhaul)
+      encounters: [
+        {
+          id: 'temp_step7_showcase',
+          leashRadius: 28,
+          enemies: [
+            { archetype: 'feral_hound', level: 2, x: 24, z: 350, yaw: -2.4 },
+            { archetype: 'shield_raider', level: 4, x: 34, z: 346, yaw: -2.4 },
+            { archetype: 'ruin_construct', level: 6, x: 45, z: 350, yaw: -2.4 },
+          ],
+        },
+      ],
     },
     {
       id: 'misty_shallow_pond_poi',

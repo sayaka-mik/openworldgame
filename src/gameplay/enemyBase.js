@@ -253,30 +253,58 @@ export class EnemyBase {
     this.stateTimer = Math.max(this.stateTimer, duration);
   }
 
-  takeDamage(amount, sourcePos, knockbackPower) {
+  /**
+   * Subclass hook for custom damage mitigation / guard / guard-break mechanics.
+   * @returns {{ damage: number, guarded: boolean, guardBroken: boolean }}
+   */
+  resolveIncomingDamage(amount) {
+    return { damage: amount, guarded: false, guardBroken: false };
+  }
+
+  takeDamage(amount, sourcePos, knockbackPower, meta = null) {
     if (this.dead) return false;
 
     this.aiTier = 'active';
     this.root.visible = true;
-    this.hp = Math.max(0, Math.round(this.hp - amount));
+
+    const resolved = this.resolveIncomingDamage(amount, sourcePos, meta);
+    const finalDamage = Math.max(1, Math.round(resolved.damage));
+    this.lastDamageInfo = {
+      damage: finalDamage,
+      guarded: Boolean(resolved.guarded),
+      guardBroken: Boolean(resolved.guardBroken),
+    };
+
+    this.hp = Math.max(0, Math.round(this.hp - finalDamage));
     this.hitFlashTimer = COMBAT_CONFIG.HIT_FLASH_DURATION;
 
+    const flashHex = resolved.guarded ? 0x8f9ba8 : 0xffffff;
+    const flashInt = resolved.guarded ? 0.65 : 0.95;
     for (const m of this.glowMaterials) {
-      m.emissive.setHex(0xffffff);
-      m.emissiveIntensity = 0.95;
+      m.emissive.setHex(flashHex);
+      m.emissiveIntensity = flashInt;
     }
 
     const dx = this.position.x - sourcePos.x;
     const dz = this.position.z - sourcePos.z;
     const len = Math.hypot(dx, dz) || 1;
-    const effectiveKb = knockbackPower * (1 - this.poise * 0.72);
+    const guardKbMult = resolved.guarded ? 0.25 : 1.0;
+    const effectiveKb = knockbackPower * (1 - this.poise * 0.72) * guardKbMult;
     this.knockbackVel.set((dx / len) * effectiveKb, 0, (dz / len) * effectiveKb);
 
     if (this.state === 'IDLE') {
       this.state = 'CHASE';
     }
 
-    if (!this.isBoss && this.state !== 'ACTIVE' && this.state !== 'STUN' && this.poise < 0.6) {
+    if (resolved.guardBroken) {
+      this.applyStun(2.0);
+    } else if (
+      !resolved.guarded &&
+      !this.isBoss &&
+      this.state !== 'ACTIVE' &&
+      this.state !== 'STUN' &&
+      this.poise < 0.6
+    ) {
       if (this.state !== 'WINDUP' || this.stateTimer < 0.25) {
         this.clearTelegraph();
         this.state = 'STAGGER';

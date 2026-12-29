@@ -677,28 +677,36 @@ export class Player {
       const killed = enemy.takeDamage(
         finalDamage,
         this.position,
-        PLAYER_CONFIG.KNOCKBACK_POWER
+        PLAYER_CONFIG.KNOCKBACK_POWER,
+        { source: 'normal' }
       );
+      const dmgInfo = enemy.lastDamageInfo || { damage: finalDamage, guarded: false, guardBroken: false };
 
       if (this.skillSystem) {
         this.skillSystem.addEnergy(SKILL_ENERGY_CONFIG.ON_NORMAL_HIT);
         this.skillSystem.applyCrimsonSelfDrain(this);
       }
 
-      this.vfx.triggerHitstop(COMBAT_CONFIG.HITSTOP_DURATION);
+      this.vfx.triggerHitstop(dmgInfo.guarded ? COMBAT_CONFIG.HITSTOP_DURATION * 0.6 : COMBAT_CONFIG.HITSTOP_DURATION);
       if (this.audio) this.audio.playHit(enemy.isBoss);
       this.cameraController.addShake(
-        enemy.isBoss ? COMBAT_CONFIG.LIGHT_HIT_SHAKE * 1.25 : COMBAT_CONFIG.LIGHT_HIT_SHAKE
+        dmgInfo.guarded
+          ? COMBAT_CONFIG.LIGHT_HIT_SHAKE * 0.55
+          : enemy.isBoss
+            ? COMBAT_CONFIG.LIGHT_HIT_SHAKE * 1.25
+            : COMBAT_CONFIG.LIGHT_HIT_SHAKE
       );
-      const sparkColor = this.skillSystem?.isCrimsonActive()
-        ? 0xff7a7a
-        : this.skillSystem?.isEnchanted()
-          ? 0x9cf0ff
-          : 0xfff2cc;
+      const sparkColor = dmgInfo.guarded
+        ? 0xc4d0dc
+        : this.skillSystem?.isCrimsonActive()
+          ? 0xff7a7a
+          : this.skillSystem?.isEnchanted()
+            ? 0x9cf0ff
+            : 0xfff2cc;
       this._hitPosTmp.set(enemy.position.x, enemy.position.y + enemy.hitHeight, enemy.position.z);
-      this.vfx.spawnHitBurst(this._hitPosTmp, sparkColor, 11, 6.8);
+      this.vfx.spawnHitBurst(this._hitPosTmp, sparkColor, dmgInfo.guarded ? 7 : 11, dmgInfo.guarded ? 5.2 : 6.8);
 
-      if (onEnemyHit) onEnemyHit(enemy, killed, 'normal', finalDamage);
+      if (onEnemyHit) onEnemyHit(enemy, killed, 'normal', dmgInfo.damage, dmgInfo);
     }
   }
 }

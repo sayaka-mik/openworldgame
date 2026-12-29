@@ -20,6 +20,9 @@ import { SlimeEnemy } from './gameplay/enemies/slime.js';
 import { RaiderEnemy } from './gameplay/enemies/raider.js';
 import { ShamanEnemy } from './gameplay/enemies/shaman.js';
 import { BossWardenEnemy } from './gameplay/enemies/bossWarden.js';
+import { FeralHoundEnemy } from './gameplay/enemies/feralHound.js';
+import { ShieldRaiderEnemy } from './gameplay/enemies/shieldRaider.js';
+import { RuinConstructEnemy } from './gameplay/enemies/ruinConstruct.js';
 import { HUD } from './ui/hud.js';
 import { FloatingTextManager } from './ui/floatingNumbers.js';
 import { MobileControls } from './ui/mobileControls.js';
@@ -32,6 +35,9 @@ const ENEMY_FACTORIES = {
   raider: (cfg, deps) => new RaiderEnemy(cfg, deps),
   shaman: (cfg, deps) => new ShamanEnemy(cfg, deps),
   boss_warden: (cfg, deps) => new BossWardenEnemy(cfg, deps),
+  feral_hound: (cfg, deps) => new FeralHoundEnemy(cfg, deps),
+  shield_raider: (cfg, deps) => new ShieldRaiderEnemy(cfg, deps),
+  ruin_construct: (cfg, deps) => new RuinConstructEnemy(cfg, deps),
 };
 
 class GameApp {
@@ -577,7 +583,7 @@ class GameApp {
       const res = this.skillSystem.castFlashSever(
         this.player,
         this.enemies,
-        (enemy, killed, src, dmg) => this._onEnemyHit(enemy, killed, src, dmg)
+        (enemy, killed, src, dmg, info) => this._onEnemyHit(enemy, killed, src, dmg, info)
       );
       if (res.ok && res.lv >= 4) {
         this.hud.showToast('섬광 재단 · 검인형 소환!', 'dodge');
@@ -615,7 +621,7 @@ class GameApp {
       const res = this.skillSystem.castFaultlineJudgment(
         this.player,
         this.enemies,
-        (enemy, killed, src, dmg) => this._onEnemyHit(enemy, killed, src, dmg)
+        (enemy, killed, src, dmg, info) => this._onEnemyHit(enemy, killed, src, dmg, info)
       );
       if (res.ok) {
         this.hud.showToast('궁극기: 단층의 심판!', 'xp');
@@ -804,11 +810,14 @@ class GameApp {
     });
   }
 
-  _onEnemyHit(enemy, killed, src = 'normal', damage = 0) {
+  _onEnemyHit(enemy, killed, src = 'normal', damage = 0, dmgInfo = null) {
     if (this.floatingText && damage > 0) {
       let kind = 'normal';
       let label = String(damage);
-      if (src === 'ultimate') {
+      if (dmgInfo?.guarded) {
+        kind = 'guarded';
+        label = `GUARD ${damage}`;
+      } else if (src === 'ultimate') {
         kind = 'ultimate';
         label = `${damage}!`;
       } else if (src === 'skill' || src === 'construct') {
@@ -825,6 +834,16 @@ class GameApp {
         label,
         kind
       );
+      if (dmgInfo?.guardBroken) {
+        this.floatingText.spawn(
+          enemy.position.x,
+          enemy.position.y + enemy.hitHeight + 1.18,
+          enemy.position.z,
+          'GUARD BREAK!',
+          'guard_break'
+        );
+        this.hud.showToast(`${enemy.name} 가드 브레이크! (2초 경직)`, 'xp');
+      }
     }
 
     if (!killed) return;
@@ -922,15 +941,15 @@ class GameApp {
         }
       } else {
         if (this.mobileControls) this.mobileControls.update(dt);
-        this.player.update(dt, this.input, this.enemies, (enemy, killed, src, dmg) =>
-          this._onEnemyHit(enemy, killed, src, dmg)
+        this.player.update(dt, this.input, this.enemies, (enemy, killed, src, dmg, info) =>
+          this._onEnemyHit(enemy, killed, src, dmg, info)
         );
         this.skillSystem.update(
           dt,
           this.elapsedTime,
           this.player,
           this.enemies,
-          (enemy, killed, src, dmg) => this._onEnemyHit(enemy, killed, src, dmg)
+          (enemy, killed, src, dmg, info) => this._onEnemyHit(enemy, killed, src, dmg, info)
         );
         for (const enemy of this.enemies) {
           enemy.update(dt, this.player, (res) => this._onPlayerHitResult(res));

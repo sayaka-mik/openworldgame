@@ -134,6 +134,19 @@ body.touch-mode #game-canvas {
   text-shadow: 0 0 12px rgba(130, 232, 252, 0.82), 0 2px 5px rgba(0, 0, 0, 0.9);
 }
 
+.dmg-guarded {
+  font-size: 16px;
+  color: #bcc8d4;
+  text-shadow: 0 0 8px rgba(130, 150, 170, 0.65), 0 2px 4px rgba(0, 0, 0, 0.92);
+}
+
+.dmg-guard_break {
+  font-size: 24px;
+  letter-spacing: 0.06em;
+  color: #ffd866;
+  text-shadow: 0 0 16px rgba(255, 190, 60, 0.95), 0 2px 6px rgba(0, 0, 0, 0.95);
+}
+
 /* Character Overhead HP / Stamina / Buff HUD */
 .player-overhead-hud {
   position: fixed;

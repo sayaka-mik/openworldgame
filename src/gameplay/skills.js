@@ -210,14 +210,15 @@ export class SkillSystem {
       const d = Math.hypot(enemy.position.x - strikeCenterX, enemy.position.z - strikeCenterZ);
       if (d <= 3.6 + enemy.bodyRadius) {
         hitAny = true;
-        const killed = enemy.takeDamage(dmg, startPos, 7.2);
+        const killed = enemy.takeDamage(dmg, startPos, 7.2, { source: 'skill' });
+        const dmgInfo = enemy.lastDamageInfo || { damage: dmg, guarded: false, guardBroken: false };
         this.vfx.spawnHitBurst(
           new THREE.Vector3(enemy.position.x, enemy.position.y + enemy.hitHeight, enemy.position.z),
           0x9cf0ff,
           12,
           7.4
         );
-        if (onEnemyHit) onEnemyHit(enemy, killed, 'skill', dmg);
+        if (onEnemyHit) onEnemyHit(enemy, killed, 'skill', dmgInfo.damage, dmgInfo);
       }
     }
 
@@ -332,7 +333,8 @@ export class SkillSystem {
       const d = Math.hypot(enemy.position.x - cx, enemy.position.z - cz);
       if (d <= radius + enemy.bodyRadius) {
         hitCount += 1;
-        const killed = enemy.takeDamage(dmg, player.position, 10.5);
+        const killed = enemy.takeDamage(dmg, player.position, 10.5, { source: 'ultimate' });
+        const dmgInfo = enemy.lastDamageInfo || { damage: dmg, guarded: false, guardBroken: false };
         if (!killed && applyStun && !enemy.isBoss) {
           enemy.applyStun(1.5);
         }
@@ -342,7 +344,7 @@ export class SkillSystem {
           12,
           8.0
         );
-        if (onEnemyHit) onEnemyHit(enemy, killed, 'ultimate', dmg);
+        if (onEnemyHit) onEnemyHit(enemy, killed, 'ultimate', dmgInfo.damage, dmgInfo);
       }
     }
 
@@ -588,10 +590,11 @@ export class SkillSystem {
         const dmg = Math.round(
           this.stats.baseAtk * p.damageMult * this.getDamageMultiplier(false)
         );
-        const killed = p.target.takeDamage(dmg, p.mesh.position, 2.5);
+        const killed = p.target.takeDamage(dmg, p.mesh.position, 2.5, { source: 'construct' });
+        const dmgInfo = p.target.lastDamageInfo || { damage: dmg, guarded: false, guardBroken: false };
         if (this.audio) this.audio.playHit(false);
         this.vfx.spawnHitBurst(goal, 0x9cf0ff, 8, 5.5);
-        if (onEnemyHit) onEnemyHit(p.target, killed, 'construct', dmg);
+        if (onEnemyHit) onEnemyHit(p.target, killed, 'construct', dmgInfo.damage, dmgInfo);
         this.scene.remove(p.mesh);
         p.mesh.geometry.dispose();
         p.mesh.material.dispose();
@@ -620,11 +623,12 @@ export class SkillSystem {
         if (enemy.dead) continue;
         const d = Math.hypot(enemy.position.x - a.x, enemy.position.z - a.z);
         if (d <= a.radius + enemy.bodyRadius) {
-          const killed = enemy.takeDamage(a.damage, this._srcPosTmp, 8.5);
+          const killed = enemy.takeDamage(a.damage, this._srcPosTmp, 8.5, { source: 'ultimate' });
+          const dmgInfo = enemy.lastDamageInfo || { damage: a.damage, guarded: false, guardBroken: false };
           if (!killed && a.applyStun && !enemy.isBoss) {
             enemy.applyStun(1.5);
           }
-          if (onEnemyHit) onEnemyHit(enemy, killed, 'ultimate', a.damage);
+          if (onEnemyHit) onEnemyHit(enemy, killed, 'ultimate', dmgInfo.damage, dmgInfo);
         }
       }
     }
