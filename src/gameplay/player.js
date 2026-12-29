@@ -71,6 +71,9 @@ export class Player {
     this.skillPoseDuration = 0;
 
     this.runCycle = 0;
+    this.ponytailTime = 0;
+    this.ponytailAngleX = 0.12;
+    this.ponytailAngleZ = 0;
     this.materials = [];
     this.bladeEnchanted = false;
 
@@ -93,94 +96,251 @@ export class Player {
     this.bodyGroup = new THREE.Group();
     this.root.add(this.bodyGroup);
 
-    const tunicMat = flatMat(0x4f687a);
-    const cloakMat = flatMat(0x3a4d5c);
-    const leatherMat = flatMat(0x5c4738);
-    const skinMat = flatMat(0xd9b89c);
-    this.bladeMat = flatMat(0xcfd8df, { metalness: 0.35, roughness: 0.42 });
-    const goldMat = flatMat(0xc7a35a, { metalness: 0.3, roughness: 0.45 });
+    // Step 10: Cute 3.2-head Low-Poly Female Adventurer (~1.75u tall, crisp back silhouette)
+    const ivoryMat = flatMat(0xf2ede2);
+    const navyMat = flatMat(0x2a466b);
+    const tightsMat = flatMat(0x2b3140);
+    const bootMat = flatMat(0x4d392e);
+    const skinMat = flatMat(0xf6d8bf);
+    const hairMat = flatMat(0xf0cf74, { roughness: 0.72 });
+    const hairShadeMat = flatMat(0xe0bc5c, { roughness: 0.74 });
+    const ribbonMat = flatMat(0x315482);
+    const eyeMat = new THREE.MeshBasicMaterial({ color: 0x1b263b });
+    const goldMat = flatMat(0xdfb85b, { metalness: 0.35, roughness: 0.4 });
+    this.bladeMat = flatMat(0xd6e0e8, { metalness: 0.42, roughness: 0.34 });
 
-    this.materials.push(tunicMat, cloakMat, leatherMat, skinMat, goldMat);
+    this.materials.push(ivoryMat, navyMat, tightsMat, bootMat, skinMat, hairMat, hairShadeMat, ribbonMat, goldMat);
 
-    // Legs
-    this.leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.72, 0.24), leatherMat);
-    this.leftLeg.position.set(-0.18, 0.36, 0);
-    this.leftLeg.castShadow = true;
-    this.bodyGroup.add(this.leftLeg);
+    // 1. Slim Legs + Ankle Boots (hip pivot at y=0.56 so run swing never detaches)
+    const buildLeg = (side) => {
+      const pivot = new THREE.Group();
+      pivot.position.set(side * 0.1, 0.56, 0);
 
-    this.rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.72, 0.24), leatherMat);
-    this.rightLeg.position.set(0.18, 0.36, 0);
-    this.rightLeg.castShadow = true;
-    this.bodyGroup.add(this.rightLeg);
+      const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.048, 0.34, 6), tightsMat);
+      thigh.position.y = -0.17;
+      pivot.add(thigh);
 
-    // Torso
-    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.78, 0.4), tunicMat);
+      const boot = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.068, 0.24, 6), bootMat);
+      boot.position.y = -0.44;
+      boot.castShadow = true;
+      pivot.add(boot);
+
+      const bootTrim = new THREE.Mesh(new THREE.CylinderGeometry(0.067, 0.065, 0.036, 6), goldMat);
+      bootTrim.position.y = -0.325;
+      pivot.add(bootTrim);
+
+      const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.08, 0.14), bootMat);
+      shoe.position.set(0, -0.52, 0.032);
+      pivot.add(shoe);
+
+      this.bodyGroup.add(pivot);
+      return pivot;
+    };
+    this.leftLeg = buildLeg(-1);
+    this.rightLeg = buildLeg(1);
+
+    // 2. 8-Sided A-Line Flare Skirt (Deep Blue + Gold Hem Trim)
+    const skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.365, 0.42, 8), navyMat);
+    skirt.position.y = 0.65;
+    skirt.castShadow = true;
+    this.bodyGroup.add(skirt);
+
+    const skirtGoldHem = new THREE.Mesh(new THREE.CylinderGeometry(0.352, 0.376, 0.048, 8), goldMat);
+    skirtGoldHem.position.y = 0.46;
+    this.bodyGroup.add(skirtGoldHem);
+
+    // 3. Slim Waist Belt & Tapered Ivory Tunic + Deep-Blue Capelet Collar
+    const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.165, 0.075, 8), bootMat);
+    belt.position.y = 0.87;
+    this.bodyGroup.add(belt);
+
+    const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.075, 0.04), goldMat);
+    buckle.position.set(0, 0.87, 0.16);
+    this.bodyGroup.add(buckle);
+
+    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.195, 0.15, 0.34, 8), ivoryMat);
+    torso.scale.set(1.06, 1, 0.78);
     torso.position.y = 1.06;
     torso.castShadow = true;
     this.bodyGroup.add(torso);
 
-    // Cloak
-    this.cloak = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.72, 0.14), cloakMat);
-    this.cloak.position.set(0, 1.0, -0.24);
-    this.cloak.rotation.x = 0.14;
-    this.cloak.castShadow = true;
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.215, 0.23, 0.09, 8), navyMat);
+    collar.scale.set(1.05, 1, 0.84);
+    collar.position.y = 1.21;
+    this.bodyGroup.add(collar);
+
+    const brooch = new THREE.Mesh(new THREE.OctahedronGeometry(0.052, 0), goldMat);
+    brooch.position.set(0, 1.19, 0.185);
+    this.bodyGroup.add(brooch);
+
+    // Short refined back capelet (pivoted at shoulders, leaves ponytail & skirt silhouette clear!)
+    this.cloak = new THREE.Group();
+    this.cloak.position.set(0, 1.22, -0.13);
+    this.cloak.rotation.x = 0.16;
+    const capeBody = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.36, 0.045), navyMat);
+    capeBody.position.set(0, -0.18, -0.02);
+    capeBody.castShadow = true;
+    this.cloak.add(capeBody);
+    const capeTrim = new THREE.Mesh(new THREE.BoxGeometry(0.37, 0.036, 0.05), goldMat);
+    capeTrim.position.set(0, -0.35, -0.02);
+    this.cloak.add(capeTrim);
     this.bodyGroup.add(this.cloak);
 
-    // Head
-    const head = new THREE.Mesh(new THREE.DodecahedronGeometry(0.26, 0), skinMat);
-    head.position.y = 1.66;
+    // 4. Neck, Head (SphereGeometry 0.24, 10x8) & Simple Navy Eyes
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.066, 0.078, 0.12, 6), skinMat);
+    neck.position.y = 1.28;
+    this.bodyGroup.add(neck);
+
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 8), skinMat);
+    head.position.y = 1.5;
     head.castShadow = true;
     this.bodyGroup.add(head);
 
-    const hood = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.36, 6), cloakMat);
-    hood.position.set(0, 1.82, -0.04);
-    hood.rotation.x = -0.18;
-    hood.castShadow = true;
-    this.bodyGroup.add(hood);
+    const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.066, 0.028), eyeMat);
+    eyeL.position.set(-0.082, 1.49, 0.222);
+    this.bodyGroup.add(eyeL);
 
-    // Left Shoulder + Buckler
+    const eyeR = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.066, 0.028), eyeMat);
+    eyeR.position.set(0.082, 1.49, 0.222);
+    this.bodyGroup.add(eyeR);
+
+    // 5. Blonde Hair Silhouette: Top Cap + Back Shell + Bangs + Side Locks + Ribbon + Animated Ponytail
+    const hairTop = new THREE.Mesh(
+      new THREE.SphereGeometry(0.264, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.56),
+      hairMat
+    );
+    hairTop.position.set(0, 1.525, -0.01);
+    this.bodyGroup.add(hairTop);
+
+    const hairBack = new THREE.Mesh(new THREE.SphereGeometry(0.254, 10, 8), hairMat);
+    hairBack.position.set(0, 1.495, -0.048);
+    this.bodyGroup.add(hairBack);
+
+    // Sculpted 3-block front bangs cleanly above eyes (zero eye/skin clipping)
+    const bangMid = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.095, 0.07), hairMat);
+    bangMid.position.set(0, 1.645, 0.218);
+    bangMid.rotation.x = 0.24;
+    this.bodyGroup.add(bangMid);
+
+    const bangL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.115, 0.07), hairShadeMat);
+    bangL.position.set(-0.132, 1.622, 0.2);
+    bangL.rotation.set(0.2, -0.32, 0.14);
+    this.bodyGroup.add(bangL);
+
+    const bangR = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.115, 0.07), hairShadeMat);
+    bangR.position.set(0.132, 1.622, 0.2);
+    bangR.rotation.set(0.2, 0.32, -0.14);
+    this.bodyGroup.add(bangR);
+
+    // Side locks framing face down to jawline
+    const lockGeom = new THREE.CylinderGeometry(0.046, 0.022, 0.28, 5);
+    const lockL = new THREE.Mesh(lockGeom, hairShadeMat);
+    lockL.position.set(-0.215, 1.39, 0.095);
+    lockL.rotation.set(0.1, 0, 0.12);
+    this.bodyGroup.add(lockL);
+
+    const lockR = new THREE.Mesh(lockGeom, hairShadeMat);
+    lockR.position.set(0.215, 1.39, 0.095);
+    lockR.rotation.set(0.1, 0, -0.12);
+    this.bodyGroup.add(lockR);
+
+    // Back Ribbon Tie
+    const ribbonGroup = new THREE.Group();
+    ribbonGroup.position.set(0, 1.5, -0.285);
+    const bowWingGeom = new THREE.ConeGeometry(0.068, 0.16, 4);
+    const bowL = new THREE.Mesh(bowWingGeom, ribbonMat);
+    bowL.rotation.z = -Math.PI / 2;
+    bowL.position.set(-0.085, 0, 0);
+    ribbonGroup.add(bowL);
+    const bowR = new THREE.Mesh(bowWingGeom, ribbonMat);
+    bowR.rotation.z = Math.PI / 2;
+    bowR.position.set(0.085, 0, 0);
+    ribbonGroup.add(bowR);
+    const bowKnot = new THREE.Mesh(new THREE.OctahedronGeometry(0.044, 0), goldMat);
+    ribbonGroup.add(bowKnot);
+    this.bodyGroup.add(ribbonGroup);
+
+    // 3-Segment Tapered Ponytail Pivot (dynamic swing during move / jump / dodge!)
+    this.ponytailPivot = new THREE.Group();
+    this.ponytailPivot.position.set(0, 1.49, -0.295);
+    this.bodyGroup.add(this.ponytailPivot);
+
+    const tailSeg1 = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.115, 0.24, 7), hairMat);
+    tailSeg1.position.set(0, -0.105, -0.055);
+    tailSeg1.rotation.x = 0.36;
+    this.ponytailPivot.add(tailSeg1);
+
+    this.ponytailMidPivot = new THREE.Group();
+    this.ponytailMidPivot.position.set(0, -0.21, -0.105);
+    this.ponytailPivot.add(this.ponytailMidPivot);
+
+    const tailSeg2 = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.072, 0.27, 7), hairMat);
+    tailSeg2.position.set(0, -0.13, -0.025);
+    tailSeg2.rotation.x = 0.14;
+    this.ponytailMidPivot.add(tailSeg2);
+
+    const tailTip = new THREE.Mesh(new THREE.ConeGeometry(0.072, 0.23, 7), hairShadeMat);
+    tailTip.rotation.x = Math.PI - 0.12;
+    tailTip.position.set(0, -0.36, -0.05);
+    this.ponytailMidPivot.add(tailTip);
+
+    // 6. Narrow Shoulders & Slim Arms (no bulky buckler blocking back silhouette!)
+    const buildArm = (pivot) => {
+      const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.05, 0.23, 6), ivoryMat);
+      upper.position.y = -0.115;
+      pivot.add(upper);
+
+      const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.054, 0.046, 0.18, 6), navyMat);
+      cuff.position.y = -0.3;
+      pivot.add(cuff);
+
+      const hand = new THREE.Mesh(new THREE.SphereGeometry(0.052, 6, 5), skinMat);
+      hand.position.y = -0.415;
+      pivot.add(hand);
+    };
+
     this.leftShoulderPivot = new THREE.Group();
-    this.leftShoulderPivot.position.set(-0.46, 1.34, 0);
+    this.leftShoulderPivot.position.set(-0.255, 1.2, 0);
+    buildArm(this.leftShoulderPivot);
     this.bodyGroup.add(this.leftShoulderPivot);
 
-    const leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.56, 0.2), tunicMat);
-    leftArm.position.y = -0.24;
-    leftArm.castShadow = true;
-    this.leftShoulderPivot.add(leftArm);
-
-    const buckler = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.1, 7), leatherMat);
-    buckler.rotation.z = Math.PI / 2;
-    buckler.position.set(-0.14, -0.34, 0.12);
-    buckler.castShadow = true;
-    this.leftShoulderPivot.add(buckler);
-
-    // Right Shoulder -> Arm -> Weapon Pivot -> Broadsword
+    // Right Shoulder -> Arm -> Weapon Pivot -> Sleek Adventurer Rapier / Light One-Handed Sword
     this.rightShoulderPivot = new THREE.Group();
-    this.rightShoulderPivot.position.set(0.46, 1.34, 0);
+    this.rightShoulderPivot.position.set(0.255, 1.2, 0);
+    buildArm(this.rightShoulderPivot);
     this.bodyGroup.add(this.rightShoulderPivot);
 
-    const rightArm = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.56, 0.2), tunicMat);
-    rightArm.position.y = -0.24;
-    rightArm.castShadow = true;
-    this.rightShoulderPivot.add(rightArm);
-
     this.weaponPivot = new THREE.Group();
-    this.weaponPivot.position.set(0, -0.48, 0.12);
+    this.weaponPivot.position.set(0, -0.42, 0.06);
     this.rightShoulderPivot.add(this.weaponPivot);
 
     this.swordGroup = new THREE.Group();
-    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.32, 6), leatherMat);
-    handle.position.y = -0.06;
+    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.034, 0.26, 6), bootMat);
+    handle.position.y = -0.04;
     this.swordGroup.add(handle);
 
-    const guard = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.08, 0.1), goldMat);
-    guard.position.y = 0.12;
+    const pommel = new THREE.Mesh(new THREE.OctahedronGeometry(0.046, 0), goldMat);
+    pommel.position.y = -0.18;
+    this.swordGroup.add(pommel);
+
+    const guard = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.055, 0.075), goldMat);
+    guard.position.y = 0.1;
     this.swordGroup.add(guard);
 
-    this.bladeMesh = new THREE.Mesh(new THREE.BoxGeometry(0.11, 1.4, 0.05), this.bladeMat);
-    this.bladeMesh.position.y = 0.84;
+    const guardBow = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.016, 4, 8, Math.PI), goldMat);
+    guardBow.rotation.z = -Math.PI / 2;
+    guardBow.position.set(0, 0.02, 0.055);
+    this.swordGroup.add(guardBow);
+
+    this.bladeMesh = new THREE.Mesh(new THREE.BoxGeometry(0.064, 1.18, 0.028), this.bladeMat);
+    this.bladeMesh.position.y = 0.71;
     this.bladeMesh.castShadow = true;
     this.swordGroup.add(this.bladeMesh);
+
+    const bladeTip = new THREE.Mesh(new THREE.ConeGeometry(0.044, 0.22, 4), this.bladeMat);
+    bladeTip.rotation.y = Math.PI / 4;
+    bladeTip.position.y = 1.41;
+    this.swordGroup.add(bladeTip);
 
     this.swordGroup.rotation.x = Math.PI * 0.42;
     this.weaponPivot.add(this.swordGroup);
@@ -624,11 +784,49 @@ export class Player {
     this.root.position.copy(this.position);
     this.root.rotation.y = this.yaw;
 
+    // Secondary Ponytail Swing Animation (responds to run speed, dodge roll, and vertical jump/fall)
+    this._updatePonytail(dt, moveMag);
+
     this.iframeRing.visible = this.dodgeIFrameTimer > 0;
     if (this.iframeRing.visible) {
       this.iframeRing.rotation.z += dt * 8;
       this.iframeRingMat.opacity = (this.dodgeIFrameTimer / PLAYER_CONFIG.DODGE_IFRAMES) * 0.85;
     }
+  }
+
+  _updatePonytail(dt, moveMag) {
+    if (!this.ponytailPivot || !this.ponytailMidPivot) return;
+    this.ponytailTime += dt;
+
+    let targetX = 0.1 + Math.sin(this.ponytailTime * 2.2) * 0.035;
+    let targetZ = Math.sin(this.ponytailTime * 1.45) * 0.04;
+
+    if (this.isDodging) {
+      targetX = 0.95;
+      targetZ = 0;
+    } else if (this.isAttacking || this.skillPoseTimer > 0) {
+      targetX = 0.48;
+      targetZ = Math.sin(this.ponytailTime * 14) * 0.2;
+    } else if (moveMag > 0.01) {
+      targetX = 0.26 + moveMag * 0.46 + Math.abs(Math.cos(this.runCycle)) * 0.14;
+      targetZ = Math.sin(this.runCycle) * 0.24 * moveMag;
+    }
+
+    if (!this.isGrounded) {
+      const airLift = Math.max(-0.32, Math.min(0.75, -this.vy * 0.07));
+      targetX += airLift;
+    }
+
+    const follow = 1 - Math.exp(-12 * dt);
+    this.ponytailAngleX += (targetX - this.ponytailAngleX) * follow;
+    this.ponytailAngleZ += (targetZ - this.ponytailAngleZ) * follow;
+
+    this.ponytailPivot.rotation.set(this.ponytailAngleX, 0, this.ponytailAngleZ);
+    this.ponytailMidPivot.rotation.set(
+      this.ponytailAngleX * 0.42 + Math.sin(this.ponytailTime * 4.5) * 0.04,
+      0,
+      this.ponytailAngleZ * 0.65
+    );
   }
 
   _animateAttackSwing(progress) {
