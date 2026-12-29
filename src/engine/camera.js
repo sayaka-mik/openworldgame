@@ -28,6 +28,8 @@ export class AdventureCamera {
     this.renderOrigin = new THREE.Vector3();
     this._desiredLookAt = new THREE.Vector3();
     this._desiredPos = new THREE.Vector3();
+    this._fwdTmp = new THREE.Vector3();
+    this._rightTmp = new THREE.Vector3();
     this.initialized = false;
 
     this.onLockChange = null;
@@ -101,13 +103,13 @@ export class AdventureCamera {
   }
 
   /**
-   * Forward horizontal direction (XZ) of camera look vector.
+   * Forward horizontal direction (XZ) of camera look vector (zero-GC default scratch).
    */
-  getForwardXZ(out = new THREE.Vector3()) {
+  getForwardXZ(out = this._fwdTmp) {
     return out.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw)).normalize();
   }
 
-  getRightXZ(out = new THREE.Vector3()) {
+  getRightXZ(out = this._rightTmp) {
     return out.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw)).normalize();
   }
 

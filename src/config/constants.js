@@ -2,10 +2,11 @@ export const WORLD_CONFIG = {
   CHUNK_SIZE: 160,
   REGION_SIZE: 160,
   REGION_HALF: 80,
-  TERRAIN_SEGMENTS: 44, // Sharp 3.63u terraced cliff facets with smooth performance across 5x5 chunks
-  ACTIVE_CHUNK_RADIUS: 2, // 5x5 grid around player (~800x800u live streaming window)
+  TERRAIN_SEGMENTS: 32, // 5.0u crisp low-poly terrain grid (~47% fewer triangles across 5x5 chunks)
+  HEIGHTMAP_STEP: 2,    // 2u baked Float32Array resolution (801x801 for 1,600x1,600 world)
+  ACTIVE_CHUNK_RADIUS: 2, // 5x5 grid (~350-420u radius around player)
   ACTIVE_REGION_RADIUS: 2,
-  FLOATING_ORIGIN_THRESHOLD: 320, // Snap GPU render origin whenever player drifts >320u
+  FLOATING_ORIGIN_THRESHOLD: 320,
   MAX_CLIMB_SLOPE_DEG: 41,
   GRAVITY: 28,
 };

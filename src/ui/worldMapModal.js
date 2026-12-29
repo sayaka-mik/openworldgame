@@ -54,7 +54,7 @@ export class WorldMapModal {
       for (let gx = 0; gx < grid; gx++) {
         const wx = b.minX + ((gx + 0.5) / grid) * (b.maxX - b.minX);
         const wz = b.minZ + ((gy + 0.5) / grid) * (b.maxZ - b.minZ);
-        const s = this.terrain.sampleAnalytic(wx, wz);
+        const s = this.terrain.sampleBakedFast(wx, wz);
 
         let color;
         if (s.hasWater && s.height <= s.waterLevel + 0.15) {

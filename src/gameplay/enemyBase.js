@@ -98,6 +98,12 @@ export class EnemyBase {
     this.activeTelegraph = null;
     this.glowMaterials = [];
 
+    // 3-tier distance AI LOD: 'active' (<=45u), 'low' (45~110u, 0.15s), 'sleep' (>110u, 0.5s check)
+    this.aiTier = 'sleep';
+    this.tierTimer = 0;
+    this.lowDtAccum = 0;
+    this._burstPosTmp = new THREE.Vector3();
+
     // Hierarchical rig anchors
     this.root = new THREE.Group();
     this.bodyPivot = new THREE.Group();
@@ -112,6 +118,7 @@ export class EnemyBase {
 
     this.root.position.copy(this.position);
     this.root.rotation.y = this.yaw;
+    this.root.visible = false;
     this.scene.add(this.root);
   }
 
@@ -249,6 +256,8 @@ export class EnemyBase {
   takeDamage(amount, sourcePos, knockbackPower) {
     if (this.dead) return false;
 
+    this.aiTier = 'active';
+    this.root.visible = true;
     this.hp = Math.max(0, Math.round(this.hp - amount));
     this.hitFlashTimer = COMBAT_CONFIG.HIT_FLASH_DURATION;
 
@@ -285,11 +294,13 @@ export class EnemyBase {
   die() {
     this.dead = true;
     this.state = 'DEAD';
+    this.aiTier = 'sleep';
     this.clearTelegraph();
     this.stunHalo.visible = false;
     this.root.visible = false;
+    this._burstPosTmp.set(this.position.x, this.position.y + this.hitHeight, this.position.z);
     this.vfx.spawnHitBurst(
-      new THREE.Vector3(this.position.x, this.position.y + this.hitHeight, this.position.z),
+      this._burstPosTmp,
       this.isBoss ? 0x9ce7f5 : 0xffe4b5,
       this.isBoss ? 24 : 14,
       this.isBoss ? 9.5 : 7.0
@@ -305,6 +316,9 @@ export class EnemyBase {
     }
     this.dead = false;
     this.state = 'IDLE';
+    this.aiTier = 'sleep';
+    this.tierTimer = 0;
+    this.lowDtAccum = 0;
     this.stateTimer = 0;
     this.attackCooldown = 0.5;
     this.hitFlashTimer = 0;
@@ -314,7 +328,7 @@ export class EnemyBase {
     this.yaw = this.spawnYaw;
     this.root.position.copy(this.position);
     this.root.rotation.y = this.yaw;
-    this.root.visible = true;
+    this.root.visible = false;
     this.resetPose();
   }
 
@@ -384,19 +398,65 @@ export class EnemyBase {
 
   update(dt, player, onPlayerHitResult) {
     if (this.dead) return;
-    // Fast-path early-out for faraway idle enemies (>75u away)
-    if (this.state === 'IDLE') {
+
+    const sleepDist = this.isBoss ? 150 : 110;
+    const activeDist = this.isBoss ? 70 : 45;
+    const sleepDistSq = sleepDist * sleepDist;
+    const activeDistSq = activeDist * activeDist;
+
+    // Tier 3 (>110u, Boss >150u): Full AI/render sleep; re-check distance every 0.5s
+    if (this.aiTier === 'sleep') {
+      this.tierTimer -= dt;
+      if (this.tierTimer > 0) return;
+      this.tierTimer = 0.5;
       const dx = player.position.x - this.position.x;
       const dz = player.position.z - this.position.z;
-      if (dx * dx + dz * dz > 75 * 75) {
-        if (this.hpBarGroup) this.hpBarGroup.visible = false;
+      const dSq = dx * dx + dz * dz;
+      if (dSq > sleepDistSq) {
+        if (this.root.visible) this.root.visible = false;
+        if (this.hpBarGroup && this.hpBarGroup.visible) this.hpBarGroup.visible = false;
         return;
       }
+      this.root.visible = true;
+      this.aiTier = dSq <= activeDistSq ? 'active' : 'low';
+      this.lowDtAccum = 0;
     }
-    this.animTime += dt;
+
+    const dxP = player.position.x - this.position.x;
+    const dzP = player.position.z - this.position.z;
+    const dSqP = dxP * dxP + dzP * dzP;
+
+    if (dSqP > sleepDistSq && this.state !== 'RETURN') {
+      this.clearTelegraph();
+      this.state = 'IDLE';
+      this.aiTier = 'sleep';
+      this.tierTimer = 0.5;
+      this.root.visible = false;
+      if (this.hpBarGroup) this.hpBarGroup.visible = false;
+      return;
+    }
+
+    // Tier 2 (45~110u): Low-frequency update (0.15s) + hide overhead HP/nameplate
+    let stepDt = dt;
+    if (dSqP > activeDistSq) {
+      this.aiTier = 'low';
+      if (!this.root.visible) this.root.visible = true;
+      if (this.hpBarGroup && this.hpBarGroup.visible) this.hpBarGroup.visible = false;
+      this.lowDtAccum += dt;
+      if (this.lowDtAccum < 0.15) return;
+      stepDt = this.lowDtAccum;
+      this.lowDtAccum = 0;
+    } else {
+      // Tier 1 (<=45u): Full 60 FPS combat, animation & overhead HP bar
+      this.aiTier = 'active';
+      if (!this.root.visible) this.root.visible = true;
+      this.lowDtAccum = 0;
+    }
+
+    this.animTime += stepDt;
 
     if (this.hitFlashTimer > 0) {
-      this.hitFlashTimer = Math.max(0, this.hitFlashTimer - dt);
+      this.hitFlashTimer = Math.max(0, this.hitFlashTimer - stepDt);
       if (this.hitFlashTimer === 0) {
         this.setRedTelegraphGlow(this.state === 'WINDUP' ? 0.7 : 0);
       }
@@ -406,23 +466,23 @@ export class EnemyBase {
       const resolved = this.collision.resolveHorizontalMove(
         this.position.x,
         this.position.z,
-        this.knockbackVel.x * dt,
-        this.knockbackVel.z * dt,
+        this.knockbackVel.x * stepDt,
+        this.knockbackVel.z * stepDt,
         this.bodyRadius,
         44
       );
       this.position.set(resolved.x, this.terrain.getHeight(resolved.x, resolved.z), resolved.z);
-      this.knockbackVel.multiplyScalar(Math.exp(-9 * dt));
+      this.knockbackVel.multiplyScalar(Math.exp(-9 * stepDt));
     }
 
     if (this.attackCooldown > 0) {
-      this.attackCooldown = Math.max(0, this.attackCooldown - dt);
+      this.attackCooldown = Math.max(0, this.attackCooldown - stepDt);
     }
 
     if (this.state === 'STUN') {
-      this.stateTimer -= dt;
+      this.stateTimer -= stepDt;
       this.stunHalo.visible = true;
-      this.stunHalo.rotation.z += dt * 7;
+      this.stunHalo.rotation.z += stepDt * 7;
       this.bodyPivot.rotation.z = Math.sin(this.animTime * 18) * 0.12;
       if (this.stateTimer <= 0) {
         this.stunHalo.visible = false;
@@ -431,7 +491,7 @@ export class EnemyBase {
       }
     } else if (this.state === 'STAGGER') {
       this.stunHalo.visible = false;
-      this.stateTimer -= dt;
+      this.stateTimer -= stepDt;
       this.bodyPivot.rotation.x = -0.25 * Math.max(0, this.stateTimer / 0.22);
       if (this.stateTimer <= 0) {
         this.bodyPivot.rotation.x = 0;
@@ -439,13 +499,15 @@ export class EnemyBase {
       }
     } else {
       this.stunHalo.visible = false;
-      this.updateBehavior(dt, player, onPlayerHitResult);
+      this.updateBehavior(stepDt, player, onPlayerHitResult);
     }
 
     this.position.y = this.terrain.getHeight(this.position.x, this.position.z);
     this.root.position.copy(this.position);
     this.root.rotation.y = this.yaw;
-    this._updateHealthBar(player.position);
+    if (this.aiTier === 'active') {
+      this._updateHealthBar(player.position);
+    }
   }
 
   updateBehavior(dt, player, onPlayerHitResult) {

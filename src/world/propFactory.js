@@ -12,30 +12,74 @@ function flatMat(color, extra = {}) {
 }
 
 /**
+ * Merges an array of positioned/rotated BufferGeometries into ONE single BufferGeometry
+ * to dramatically reduce WebGL draw calls (e.g. 60 bridge planks -> 1 draw call).
+ */
+function mergeGeometries(parts) {
+  const positions = [];
+  const normals = [];
+  const tmpPos = new THREE.Vector3();
+  const tmpNorm = new THREE.Vector3();
+  const normalMat = new THREE.Matrix3();
+
+  for (let p = 0; p < parts.length; p++) {
+    const { geom, matrix } = parts[p];
+    const nonIdx = geom.index ? geom.toNonIndexed() : geom;
+    const posAttr = nonIdx.attributes.position;
+    const normAttr = nonIdx.attributes.normal;
+    normalMat.getNormalMatrix(matrix);
+
+    for (let i = 0; i < posAttr.count; i++) {
+      tmpPos.fromBufferAttribute(posAttr, i).applyMatrix4(matrix);
+      positions.push(tmpPos.x, tmpPos.y, tmpPos.z);
+      if (normAttr) {
+        tmpNorm.fromBufferAttribute(normAttr, i).applyMatrix3(normalMat).normalize();
+        normals.push(tmpNorm.x, tmpNorm.y, tmpNorm.z);
+      }
+    }
+    if (nonIdx !== geom) nonIdx.dispose();
+    geom.dispose();
+  }
+
+  const merged = new THREE.BufferGeometry();
+  merged.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  if (normals.length === positions.length) {
+    merged.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  } else {
+    merged.computeVertexNormals();
+  }
+  return merged;
+}
+
+/**
  * Handcrafted Primitive Prop, Landmark & Bridge Factory.
  * Strictly zero external models/textures and zero Math.random().
  */
 export class PropFactory {
   buildVistaProxyForLandmark(lm, terrain, paletteKey = 'dawnMeadow') {
     const palette = getPalette(paletteKey);
-    const y = terrain.sampleAnalytic(lm.x, lm.z).height;
+    const y = terrain.getGroundHeight(lm.x, lm.z);
     const s = lm.scale || 1;
     const g = new THREE.Group();
     g.position.set(lm.x, y, lm.z);
+    g.userData.worldX = lm.x;
+    g.userData.worldY = y;
+    g.userData.worldZ = lm.z;
+    g.userData.isSkyBeacon = lm.type === 'sky_light_pillar';
 
     if (lm.type === 'sky_light_pillar') {
       const beam = new THREE.Mesh(
-        new THREE.CylinderGeometry(1.4 * s, 2.3 * s, 130, 8, 1, true),
+        new THREE.CylinderGeometry(1.4 * s, 2.3 * s, 145, 8, 1, true),
         new THREE.MeshBasicMaterial({
           color: palette.pillarGlow,
           transparent: true,
-          opacity: 0.3,
+          opacity: 0.34,
           side: THREE.DoubleSide,
           fog: false,
           depthWrite: false,
         })
       );
-      beam.position.y = 65;
+      beam.position.y = 72;
       g.add(beam);
       return g;
     }
@@ -81,6 +125,11 @@ export class PropFactory {
     const segments = 12;
     const segLen = len / segments;
 
+    const plankParts = [];
+    const railParts = [];
+    const pierParts = [];
+    const dummy = new THREE.Object3D();
+
     for (let i = 0; i < segments; i++) {
       const zMid = -len * 0.5 + (i + 0.5) * segLen;
       const u = Math.min(1, Math.abs(zMid) / (len * 0.5));
@@ -91,43 +140,45 @@ export class PropFactory {
       const yPrev = deckBase + Math.cos(Math.min(1, Math.abs(zPrev) / (len * 0.5)) * Math.PI * 0.5) * 1.45;
       const pitch = -Math.atan2(yNext - yPrev, segLen);
 
-      const plank = new THREE.Mesh(new THREE.BoxGeometry(w, 0.36, segLen + 0.25), woodMid);
-      plank.position.set(0, yDeck - 0.18, zMid);
-      plank.rotation.x = pitch;
-      plank.receiveShadow = true;
-      plank.castShadow = true;
-      g.add(plank);
+      dummy.position.set(0, yDeck - 0.18, zMid);
+      dummy.rotation.set(pitch, 0, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      plankParts.push({ geom: new THREE.BoxGeometry(w, 0.36, segLen + 0.25), matrix: dummy.matrix.clone() });
 
-      // Side railing posts every 2 segments
       if (i % 2 === 0 || i === segments - 1) {
         for (const side of [-1, 1]) {
-          const post = new THREE.Mesh(new THREE.BoxGeometry(0.26, 1.35, 0.26), woodDark);
-          post.position.set(side * (w * 0.5 - 0.22), yDeck + 0.62, zMid);
-          post.castShadow = true;
-          g.add(post);
+          dummy.position.set(side * (w * 0.5 - 0.22), yDeck + 0.62, zMid);
+          dummy.rotation.set(0, 0, 0);
+          dummy.updateMatrix();
+          railParts.push({ geom: new THREE.BoxGeometry(0.26, 1.35, 0.26), matrix: dummy.matrix.clone() });
         }
       }
 
-      // Continuous handrail segments
       for (const side of [-1, 1]) {
-        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.16, segLen + 0.2), woodDark);
-        rail.position.set(side * (w * 0.5 - 0.22), yDeck + 1.15, zMid);
-        rail.rotation.x = pitch;
-        g.add(rail);
+        dummy.position.set(side * (w * 0.5 - 0.22), yDeck + 1.15, zMid);
+        dummy.rotation.set(pitch, 0, 0);
+        dummy.updateMatrix();
+        railParts.push({ geom: new THREE.BoxGeometry(0.18, 0.16, segLen + 0.2), matrix: dummy.matrix.clone() });
       }
     }
 
-    // Bridge support piers anchored into riverbed
     for (const pierZ of [-len * 0.32, 0, len * 0.32]) {
       for (const side of [-1, 1]) {
-        const pier = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.62, 5.2, 6), stoneMat);
-        pier.position.set(side * (w * 0.42), deckBase - 1.8, pierZ);
-        pier.castShadow = true;
-        g.add(pier);
+        dummy.position.set(side * (w * 0.42), deckBase - 1.8, pierZ);
+        dummy.rotation.set(0, 0, 0);
+        dummy.updateMatrix();
+        pierParts.push({ geom: new THREE.CylinderGeometry(0.45, 0.62, 5.2, 6), matrix: dummy.matrix.clone() });
       }
     }
 
-    // Side rail colliders (only along left/right edges so deck center is completely walkable)
+    // 3 merged meshes instead of 60+ individual draw calls!
+    const plankMesh = new THREE.Mesh(mergeGeometries(plankParts), woodMid);
+    plankMesh.receiveShadow = true;
+    const railMesh = new THREE.Mesh(mergeGeometries(railParts), woodDark);
+    const pierMesh = new THREE.Mesh(mergeGeometries(pierParts), stoneMat);
+    g.add(plankMesh, railMesh, pierMesh);
+
     const yaw = bridge.yaw || 0;
     const cos = Math.cos(yaw);
     const sin = Math.sin(yaw);
@@ -325,10 +376,6 @@ export class PropFactory {
       halo.position.y = 5.4 * s;
       g.add(halo);
 
-      const beaconLight = new THREE.PointLight(palette.pillarGlow, 2.4, 38, 1.5);
-      beaconLight.position.y = 6.2 * s;
-      g.add(beaconLight);
-
       return {
         mesh: g,
         colliders: [{ type: 'circle', x: lm.x, z: lm.z, radius: 4.5 * s }],
@@ -509,13 +556,16 @@ export class PropFactory {
 
       const woodMat = flatMat(palette.woodMid);
       const darkWood = flatMat(palette.woodDark);
+      const stakeParts = [];
+      const dummy = new THREE.Object3D();
       for (let i = -2; i <= 2; i++) {
         const stakeH = (2.1 + (Math.abs(i) % 2) * 0.28) * s;
-        const stake = new THREE.Mesh(new THREE.ConeGeometry(0.24 * s, stakeH, 5), woodMat);
-        stake.position.set(i * 0.62 * s, stakeH * 0.5 - 0.15, 0);
-        stake.castShadow = true;
-        g.add(stake);
+        dummy.position.set(i * 0.62 * s, stakeH * 0.5 - 0.15, 0);
+        dummy.rotation.set(0, 0, 0);
+        dummy.updateMatrix();
+        stakeParts.push({ geom: new THREE.ConeGeometry(0.24 * s, stakeH, 5), matrix: dummy.matrix.clone() });
       }
+      g.add(new THREE.Mesh(mergeGeometries(stakeParts), woodMat));
       const rail = new THREE.Mesh(new THREE.BoxGeometry(3.2 * s, 0.24 * s, 0.22 * s), darkWood);
       rail.position.y = 0.95 * s;
       g.add(rail);
@@ -533,14 +583,11 @@ export class PropFactory {
 
       const box1 = new THREE.Mesh(new THREE.BoxGeometry(1.15 * s, 1.0 * s, 1.15 * s), flatMat(palette.woodMid));
       box1.position.y = 0.45 * s;
-      box1.castShadow = true;
-      box1.receiveShadow = true;
       g.add(box1);
 
       const box2 = new THREE.Mesh(new THREE.BoxGeometry(0.8 * s, 0.72 * s, 0.8 * s), flatMat(palette.woodDark));
       box2.position.set(0.12 * s, 1.3 * s, -0.08 * s);
       box2.rotation.y = 0.42;
-      box2.castShadow = true;
       g.add(box2);
 
       return {
@@ -555,23 +602,18 @@ export class PropFactory {
 
       const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.9 * s, 0.55 * s, 1.0 * s, 7), flatMat(palette.stoneDark));
       bowl.position.y = 0.45 * s;
-      bowl.castShadow = true;
       g.add(bowl);
 
       const flame = new THREE.Mesh(
         new THREE.OctahedronGeometry(0.55 * s, 0),
         flatMat(palette.bonfireEmber, {
           emissive: palette.bonfireEmber,
-          emissiveIntensity: 1.1,
+          emissiveIntensity: 1.35,
         })
       );
       flame.scale.set(0.8, 1.45, 0.8);
       flame.position.y = 1.35 * s;
       g.add(flame);
-
-      const light = new THREE.PointLight(palette.bonfireEmber, 1.9, 20, 1.7);
-      light.position.y = 1.9 * s;
-      g.add(light);
 
       return {
         mesh: g,
@@ -580,7 +622,6 @@ export class PropFactory {
           flame.rotation.y = time * 2.4;
           const pulse = 1 + Math.sin(time * 7.5 + prop.x) * 0.14;
           flame.scale.set(0.8 * pulse, 1.45 * pulse, 0.8 * pulse);
-          light.intensity = 1.75 + Math.sin(time * 8.2) * 0.25;
         },
       };
     }

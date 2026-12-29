@@ -66,18 +66,15 @@ export class RaiderEnemy extends EnemyBase {
     // Legs
     this.leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.72, 0.28), bodyMat);
     this.leftLeg.position.set(-0.22, 0.36, 0);
-    this.leftLeg.castShadow = true;
     this.bodyPivot.add(this.leftLeg);
 
     this.rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.72, 0.28), bodyMat);
     this.rightLeg.position.set(0.22, 0.36, 0);
-    this.rightLeg.castShadow = true;
     this.bodyPivot.add(this.rightLeg);
 
     // Broad torso & shoulder cloth
     const torso = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.88, 0.52), bodyMat);
     torso.position.y = 1.12;
-    torso.castShadow = true;
     this.bodyPivot.add(torso);
 
     const sash = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.26, 0.56), clothMat);
@@ -87,7 +84,6 @@ export class RaiderEnemy extends EnemyBase {
     // Horned tribal mask head
     const head = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.46, 0.44), maskMat);
     head.position.set(0, 1.78, 0.04);
-    head.castShadow = true;
     this.bodyPivot.add(head);
 
     const hornL = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.34, 5), maskMat);
@@ -103,7 +99,6 @@ export class RaiderEnemy extends EnemyBase {
     // Left off-arm
     const leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.68, 0.24), bodyMat);
     leftArm.position.set(-0.56, 1.12, 0.08);
-    leftArm.castShadow = true;
     this.bodyPivot.add(leftArm);
 
     // Right Shoulder Pivot -> Arm -> Weapon Pivot -> Heavy Spiked Club
@@ -112,7 +107,6 @@ export class RaiderEnemy extends EnemyBase {
 
     const rightArm = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.66, 0.24), bodyMat);
     rightArm.position.y = -0.28;
-    rightArm.castShadow = true;
     this.shoulderPivot.add(rightArm);
 
     this.weaponPivot.position.set(0, -0.58, 0.1);
@@ -120,12 +114,10 @@ export class RaiderEnemy extends EnemyBase {
 
     const clubShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.07, 1.45, 6), clubMat);
     clubShaft.position.y = 0.56;
-    clubShaft.castShadow = true;
     this.weaponPivot.add(clubShaft);
 
     const clubHead = new THREE.Mesh(new THREE.DodecahedronGeometry(0.24, 0), spikeMat);
     clubHead.position.y = 1.24;
-    clubHead.castShadow = true;
     this.weaponPivot.add(clubHead);
 
     this.weaponPivot.rotation.x = Math.PI * 0.35;

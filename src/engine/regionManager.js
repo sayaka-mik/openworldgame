@@ -154,11 +154,25 @@ export class RegionManager {
     }
   }
 
-  _updateNearChunkShadows(pcx, pcz) {
-    for (const entry of this.activeChunks.values()) {
-      const isNear = Math.abs(entry.cx - pcx) <= 1 && Math.abs(entry.cz - pcz) <= 1;
-      for (let i = 0; i < entry.shadowCasters.length; i++) {
-        entry.shadowCasters[i].castShadow = isNear;
+  _updateNearChunkShadows() {
+    // Keep real-time castShadow OFF on PCG trees/boulders per shadow diet spec
+    // (Player, active Boss/Enemies & major Landmarks cast crisp shadows instead)
+  }
+
+  updateVistaProxies(playerX, playerZ) {
+    // Keep distant iconic Sky Light Pillar beacon projected inside camera.far=650
+    const maxDist = 530;
+    for (const proxy of this.vistaProxies.values()) {
+      const m = proxy.mesh;
+      if (!m.visible || !m.userData.isSkyBeacon) continue;
+      const dx = m.userData.worldX - playerX;
+      const dz = m.userData.worldZ - playerZ;
+      const dist = Math.hypot(dx, dz);
+      if (dist > maxDist) {
+        const s = maxDist / dist;
+        m.position.set(playerX + dx * s, m.userData.worldY, playerZ + dz * s);
+      } else {
+        m.position.set(m.userData.worldX, m.userData.worldY, m.userData.worldZ);
       }
     }
   }

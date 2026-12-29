@@ -73,6 +73,12 @@ export class Player {
     this.materials = [];
     this.bladeEnchanted = false;
 
+    // Reusable scratch vectors (zero-GC in 60 FPS update loop)
+    this._moveDirTmp = new THREE.Vector3();
+    this._fwdTmp = new THREE.Vector3();
+    this._rightTmp = new THREE.Vector3();
+    this._hitPosTmp = new THREE.Vector3();
+
     this._buildRig();
     this.respawnAt(0, 5.2);
   }
@@ -371,12 +377,8 @@ export class Player {
 
     this.vfx.triggerHitstop(COMBAT_CONFIG.HITSTOP_DURATION);
     this.cameraController.addShake(COMBAT_CONFIG.PLAYER_HURT_SHAKE);
-    this.vfx.spawnHitBurst(
-      new THREE.Vector3(this.position.x, this.position.y + 1.1, this.position.z),
-      0xff756b,
-      10,
-      6.0
-    );
+    this._hitPosTmp.set(this.position.x, this.position.y + 1.1, this.position.z);
+    this.vfx.spawnHitBurst(this._hitPosTmp, 0xff756b, 10, 6.0);
 
     if (this.hp <= 0) {
       this.dead = true;
@@ -430,9 +432,9 @@ export class Player {
       return;
     }
 
-    const forward = this.cameraController.getForwardXZ();
-    const right = this.cameraController.getRightXZ();
-    const moveDir = new THREE.Vector3();
+    const forward = this.cameraController.getForwardXZ(this._fwdTmp);
+    const right = this.cameraController.getRightXZ(this._rightTmp);
+    const moveDir = this._moveDirTmp.set(0, 0, 0);
     if (input.forward) moveDir.add(forward);
     if (input.backward) moveDir.sub(forward);
     if (input.right) moveDir.add(right);
@@ -685,12 +687,8 @@ export class Player {
         : this.skillSystem?.isEnchanted()
           ? 0x9cf0ff
           : 0xfff2cc;
-      this.vfx.spawnHitBurst(
-        new THREE.Vector3(enemy.position.x, enemy.position.y + enemy.hitHeight, enemy.position.z),
-        sparkColor,
-        11,
-        6.8
-      );
+      this._hitPosTmp.set(enemy.position.x, enemy.position.y + enemy.hitHeight, enemy.position.z);
+      this.vfx.spawnHitBurst(this._hitPosTmp, sparkColor, 11, 6.8);
 
       if (onEnemyHit) onEnemyHit(enemy, killed, 'normal');
     }

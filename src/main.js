@@ -61,12 +61,13 @@ class GameApp {
     this.scene.add(this.worldRoot);
     this.renderOrigin = { x: 0, z: 0 };
 
-    this.camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.25, 2400);
+    // Camera far synced cleanly with FogExp2 (0.0029) so chunk pop-in hides behind horizon haze
+    this.camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.25, 650);
     this._setupLights(palette);
 
-    // Outer 90~180u Mountain Skyline Ring (1 merged draw call, breaks flat horizon in 360 deg!)
+    // Sky-distance 360-deg Mountain Skyline Ring (1 merged draw call, follows camera inside far=650)
     this.skylineRing = buildSkylineMountainRing(this.macro);
-    this.worldRoot.add(this.skylineRing);
+    this.scene.add(this.skylineRing);
 
     // 2. Core World, Terrain Synthesizer, Audio & Engine Systems
     this.terrain = new TerrainEngine();
@@ -206,6 +207,7 @@ class GameApp {
 
     // 5. Input & Loop State
     this.input = { forward: false, backward: false, left: false, right: false };
+    this._moveDirTmp = new THREE.Vector3();
     this.activeBonfire = startBonfire ? { position: new THREE.Vector3(startBonfire.x, 0, startBonfire.z) } : null;
     this.deathRespawnTimer = 0;
     this.lastBgmText = '';
@@ -245,7 +247,7 @@ class GameApp {
   }
 
   _createSkyDome(palette) {
-    const radius = 2100;
+    const radius = 605;
     const geom = new THREE.SphereGeometry(radius, 20, 14);
     const pos = geom.attributes.position;
     const colors = new Float32Array(pos.count * 3);
@@ -273,7 +275,9 @@ class GameApp {
       fog: false,
       depthWrite: false,
     });
-    return new THREE.Mesh(geom, mat);
+    const dome = new THREE.Mesh(geom, mat);
+    dome.renderOrder = -20;
+    return dome;
   }
 
   _setupLights(palette) {
@@ -283,18 +287,19 @@ class GameApp {
     const hemi = new THREE.HemisphereLight(palette.hemiSky, palette.hemiGround, palette.hemiIntensity);
     this.scene.add(hemi);
 
+    // Shadow frustum tightly bound to +/-75u around player (70~90u spec)
     this.sunLight = new THREE.DirectionalLight(palette.sunColor, palette.sunIntensity);
-    this.sunLight.position.set(46, 76, 38);
+    this.sunLight.position.set(60, 95, 48);
     this.sunLight.castShadow = true;
     this.sunLight.shadow.mapSize.set(1024, 1024);
     this.sunLight.shadow.camera.near = 8;
-    this.sunLight.shadow.camera.far = 195;
-    const d = 46;
+    this.sunLight.shadow.camera.far = 260;
+    const d = 75;
     this.sunLight.shadow.camera.left = -d;
     this.sunLight.shadow.camera.right = d;
     this.sunLight.shadow.camera.top = d;
     this.sunLight.shadow.camera.bottom = -d;
-    this.sunLight.shadow.bias = -0.0006;
+    this.sunLight.shadow.bias = -0.0007;
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
   }
@@ -523,7 +528,7 @@ class GameApp {
   _getMoveDir() {
     const fwd = this.cameraController.getForwardXZ();
     const right = this.cameraController.getRightXZ();
-    const dir = new THREE.Vector3();
+    const dir = this._moveDirTmp.set(0, 0, 0);
     if (this.input.forward) dir.add(fwd);
     if (this.input.backward) dir.sub(fwd);
     if (this.input.right) dir.add(right);
@@ -771,9 +776,10 @@ class GameApp {
       }
     }
 
-    // Floating Origin & Chunked Streaming
+    // Floating Origin, Chunked Streaming & Distant Vista Projection
     this._updateFloatingOrigin();
     this.regionManager.updateStreaming(this.player.position.x, this.player.position.z);
+    this.regionManager.updateVistaProxies(this.player.position.x, this.player.position.z);
     this._checkBonfireDiscovery();
 
     // Update VFX, props, interactables & spatial BGM crossfade
@@ -794,15 +800,20 @@ class GameApp {
       this.bgmStatusEl.textContent = bgmText;
     }
 
-    // Directional shadow frustum tracks player in quantized 2u steps (eliminates shadow churn/shimmer)
+    // Directional shadow frustum tracks player in quantized 2u steps (+/-75u)
     const rx = Math.round((this.player.position.x - this.renderOrigin.x) * 0.5) * 2;
     const ry = Math.round(this.player.position.y * 0.5) * 2;
     const rz = Math.round((this.player.position.z - this.renderOrigin.z) * 0.5) * 2;
-    this.sunLight.position.set(rx + 46, ry + 76, rz + 38);
+    this.sunLight.position.set(rx + 60, ry + 95, rz + 48);
     this.sunLight.target.position.set(rx, ry, rz);
 
     this.cameraController.update(dt, this.player.position);
     this.skyDome.position.copy(this.camera.position);
+    this.skylineRing.position.set(
+      this.camera.position.x,
+      -10 + this.camera.position.y * 0.22,
+      this.camera.position.z
+    );
 
     // Throttled HUD & Debug Overlay updates (zero 60 FPS DOM thrashing)
     this.hud.updatePlayer(this.player, this.stats, this.skillSystem, dt);
@@ -832,6 +843,7 @@ class GameApp {
       renderOrigin: this.renderOrigin,
       activeChunkCount: this.regionManager.activeChunks.size,
       bgmLabel: this.audio.getCurrentTrackLabel(),
+      renderer: this.renderer,
     });
 
     this.renderer.render(this.scene, this.camera);

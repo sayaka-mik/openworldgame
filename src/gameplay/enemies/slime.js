@@ -54,7 +54,7 @@ export class SlimeEnemy extends EnemyBase {
     const dome = new THREE.Mesh(new THREE.DodecahedronGeometry(0.76, 0), outerMat);
     dome.scale.set(1.12, 0.85, 1.12);
     dome.position.y = 0.62;
-    dome.castShadow = true;
+    dome.castShadow = false;
     this.bodyPivot.add(dome);
 
     const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 0), coreMat);

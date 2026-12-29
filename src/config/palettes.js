@@ -10,7 +10,7 @@ export const PALETTES = {
     skyMid: 0x58a0e8,
     skyHorizon: 0x9cd0f5,
     fogColor: 0xa2d1f4,
-    fogDensity: 0.00115, // Clear atmospheric haze revealing distant 90-180u mountain skyline ring
+    fogDensity: 0.0029, // Synced with camera.far=650 & 5x5 chunk streaming (~380-420u fade)
     ambientLight: 0xdceafb,
     ambientIntensity: 0.72,
     hemiSky: 0x94ccf8,

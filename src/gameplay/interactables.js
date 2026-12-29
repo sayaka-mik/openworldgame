@@ -104,27 +104,16 @@ export class InteractableManager {
     const g = new THREE.Group();
     g.position.set(def.x, y, def.z);
 
-    // Stone circle ring
-    const stoneMat = flatMat(palette.stoneMid);
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2;
-      const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.36, 0), stoneMat);
-      rock.scale.set(1.1, 0.65, 1.0);
-      rock.position.set(Math.cos(a) * 1.15, 0.16, Math.sin(a) * 1.15);
-      rock.rotation.y = a;
-      rock.castShadow = true;
-      g.add(rock);
-    }
+    // Stone circle ring (single merged low-poly ring -> 1 draw call instead of 8!)
+    const ringMesh = new THREE.Mesh(new THREE.TorusGeometry(1.12, 0.26, 5, 9), flatMat(palette.stoneMid));
+    ringMesh.rotation.x = Math.PI / 2;
+    ringMesh.position.y = 0.14;
+    g.add(ringMesh);
 
-    // Charred logs
-    const logMat = flatMat(0x3a2c24);
-    for (let i = 0; i < 3; i++) {
-      const log = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 1.35, 6), logMat);
-      log.position.y = 0.24;
-      log.rotation.z = Math.PI / 2 - 0.25;
-      log.rotation.y = (i * Math.PI) / 3;
-      g.add(log);
-    }
+    // Charred log base
+    const logBase = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.62, 0.34, 6), flatMat(0x3a2c24));
+    logBase.position.y = 0.16;
+    g.add(logBase);
 
     // Iconic upright coiled sword in the bonfire
     const swordMat = flatMat(0x8e99a2, { metalness: 0.45, roughness: 0.45 });
@@ -162,10 +151,6 @@ export class InteractableManager {
     flameCore.position.y = 0.56;
     g.add(flameCore);
 
-    const light = new THREE.PointLight(palette.bonfireEmber, 2.8, 22, 1.5);
-    light.position.y = 1.7;
-    g.add(light);
-
     this.scene.add(g);
 
     return {
@@ -179,7 +164,6 @@ export class InteractableManager {
         flameOuter.rotation.y = time * 1.8;
         flameCore.rotation.y = -time * 3.1;
         flameCore.position.y = 0.55 + Math.sin(time * 7.2) * 0.06;
-        light.intensity = 2.6 + Math.sin(time * 10.5) * 0.35;
       },
     };
   }

@@ -124,17 +124,29 @@ export function worldToChunkCoord(x, z) {
 }
 
 /**
- * Layer 2 — Terraced & Ridged Macro Terrain Synthesizer:
- * - Distinct 3-tier smoothstep terracing: Flat Basin (0~5u), Mid Plateau (18~28u), High Cliffs (40~65u)
- * - Automatic walkable mountain-pass road corridor carving
- * - Automatic river carving + pond depression + POI pad flattening + arched bridge decks
- * - Exact 22 deg+ slope-based cliff vertex coloring (gray/brown rock vs muted meadow grass)
+ * Layer 2 — Terraced & Ridged Macro Terrain Synthesizer with O(1) Baked Heightmap Cache.
+ *
+ * Startup bakes the entire 1,600x1,600 world into an 801x801 Float32Array heightmap (2u step)
+ * plus compact Uint8Array road/shore/water masks.
+ * All runtime getHeight(x, z), slope queries, chunk builds & 2D map renders run in O(1)!
  */
 export class TerrainEngine {
   constructor() {
     this.macro = null;
     this.chunks = new Map();
     this._normalTmp = new THREE.Vector3();
+
+    // Baked O(1) heightmap & surface masks
+    this.bakedHeights = null;
+    this.bakedRoad = null;
+    this.bakedShore = null;
+    this.bakedWater = null;
+    this.bakeMinX = -800;
+    this.bakeMinZ = -800;
+    this.bakeStep = WORLD_CONFIG.HEIGHTMAP_STEP || 2;
+    this.bakeCols = 0;
+    this.bakeRows = 0;
+    this.bakeTimeMs = 0;
   }
 
   setWorldMacro(macro) {
@@ -146,22 +158,61 @@ export class TerrainEngine {
     this._roadBounds = (macro.roads || []).map((r) =>
       computePolylineBounds(r.points, (r.corridorWidth || 24) + r.width * 0.5 + 16)
     );
+    this._bakeHeightmap();
+  }
+
+  _bakeHeightmap() {
+    const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
+    const b = this.macro.bounds;
+    const step = WORLD_CONFIG.HEIGHTMAP_STEP || 2;
+    const cols = Math.floor((b.maxX - b.minX) / step) + 1;
+    const rows = Math.floor((b.maxZ - b.minZ) / step) + 1;
+    const total = cols * rows;
+
+    const heights = new Float32Array(total);
+    const road = new Uint8Array(total);
+    const shore = new Uint8Array(total);
+    const water = new Uint8Array(total); // 0=none, 1=river(-0.9), 2=pond(-1.15)
+
+    for (let iz = 0; iz < rows; iz++) {
+      const wz = b.minZ + iz * step;
+      const rowOff = iz * cols;
+      for (let ix = 0; ix < cols; ix++) {
+        const wx = b.minX + ix * step;
+        const s = this.sampleAnalytic(wx, wz);
+        const idx = rowOff + ix;
+        heights[idx] = s.height;
+        road[idx] = Math.round(clamp(s.roadWeight, 0, 1) * 255);
+        shore[idx] = Math.round(clamp(s.shoreWeight, 0, 1) * 255);
+        if (s.hasWater) {
+          water[idx] = s.waterLevel < -1.0 ? 2 : 1;
+        }
+      }
+    }
+
+    this.bakeMinX = b.minX;
+    this.bakeMinZ = b.minZ;
+    this.bakeStep = step;
+    this.bakeCols = cols;
+    this.bakeRows = rows;
+    this.bakedHeights = heights;
+    this.bakedRoad = road;
+    this.bakedShore = shore;
+    this.bakedWater = water;
+    this.bakeTimeMs = typeof performance !== 'undefined' ? +(performance.now() - t0).toFixed(1) : 0;
   }
 
   /**
-   * Synthesizes 3-tier terraced + ridged ground height and surface metadata at world (x, z).
+   * Analytic terrain evaluation (used ONLY once during startup heightmap bake).
    */
   sampleAnalytic(x, z) {
     const macro = this.macro;
     const seed = this.seed || 202604;
 
-    // 1. Macro elevation field combining broad fBm swells + sharp Ridge crests
     const macroWave = fbm2D(x * 0.0028, z * 0.0028, seed) * 0.5 + 0.5;
     const detailRoll = valueNoise2D(x * 0.011, z * 0.011, seed + 401);
     const ridge = ridgeNoise2D(x * 0.0036, z * 0.0036, seed + 733);
 
-    // Regional geography bias (matching docs/map.png):
-    // Central-south river basin stays low; East rises to Mid Plateaus; West & North rise to High Cliffs!
     const distFromRiverAxis = Math.abs(x - 85);
     const valleySuppression = smoothstep(1 - distFromRiverAxis / 185) * 0.34;
     const southBasinSuppression = smoothstep((z - 120) / 360) * 0.24;
@@ -181,10 +232,6 @@ export class TerrainEngine {
       1
     );
 
-    // 2. Smoothstep 3-Tier Terracing:
-    //   - Tier 0 Flat Basin    (1.4 ~ 5.0 u)
-    //   - Tier 1 Mid Plateau   (18.0 ~ 27.5 u)   [crisp cliff escarpment across e ∈ 0.35..0.44]
-    //   - Tier 2 High Cliffs   (40.0 ~ 64.0 u)   [towering rocky ridges across e ∈ 0.69..0.80]
     const tier1 = smoothstep((e - 0.35) / 0.095);
     const tier2 = smoothstep((e - 0.69) / 0.115);
 
@@ -203,7 +250,7 @@ export class TerrainEngine {
       return { height: h, roadWeight, riverWeight, shoreWeight, hasWater, waterLevel };
     }
 
-    // 3. Carve smooth walkable Road Corridors (mountain passes between Basin & Mid Plateaus!)
+    // Road Corridors (AABB-culled)
     const roads = macro.roads || [];
     for (let ri = 0; ri < roads.length; ri++) {
       const rb = this._roadBounds[ri];
@@ -214,9 +261,10 @@ export class TerrainEngine {
       const corridor = road.corridorWidth || 22;
 
       if (roadY !== null && dist < halfW + corridor) {
-        const passT = dist <= halfW + 2.5
-          ? 1
-          : smoothstep(1 - (dist - (halfW + 2.5)) / Math.max(1, corridor - 2.5));
+        const passT =
+          dist <= halfW + 2.5
+            ? 1
+            : smoothstep(1 - (dist - (halfW + 2.5)) / Math.max(1, corridor - 2.5));
         h = lerp(h, roadY, passT);
       }
 
@@ -226,32 +274,37 @@ export class TerrainEngine {
       }
     }
 
-    // 4. Auto-flatten POI pads cleanly onto their authored tier elevation
-    for (const poi of macro.pois || []) {
+    // POI Pads
+    const pois = macro.pois || [];
+    for (let i = 0; i < pois.length; i++) {
+      const poi = pois[i];
       if (!poi.padRadius || typeof poi.targetY !== 'number') continue;
       const d = Math.hypot(x - poi.x, z - poi.z);
       const outer = poi.padRadius + (poi.padBlend || 34);
       if (d >= outer) continue;
-      const t = d <= poi.padRadius ? 1 : smoothstep(1 - (d - poi.padRadius) / Math.max(1, outer - poi.padRadius));
+      const t =
+        d <= poi.padRadius ? 1 : smoothstep(1 - (d - poi.padRadius) / Math.max(1, outer - poi.padRadius));
       h = lerp(h, poi.targetY, t);
     }
 
-    // 5. Auto-carve shallow pond depression in the Basin
-    for (const pond of macro.ponds || []) {
+    // Shallow Ponds
+    const ponds = macro.ponds || [];
+    for (let i = 0; i < ponds.length; i++) {
+      const pond = ponds[i];
       const d = Math.hypot(x - pond.x, z - pond.z);
       if (d >= pond.radius) continue;
       const flat = pond.flatRadius || 16;
       const t = d <= flat ? 1 : smoothstep(1 - (d - flat) / Math.max(1, pond.radius - flat));
-      const floorY = (pond.waterLevel ?? -1.1) - 0.55;
+      const floorY = (pond.waterLevel ?? -1.15) - 0.55;
       h = lerp(h, floorY, t);
       shoreWeight = Math.max(shoreWeight, t);
       if (d <= (pond.waterRadius || pond.radius * 0.65)) {
         hasWater = true;
-        waterLevel = Math.max(waterLevel, pond.waterLevel ?? -1.1);
+        waterLevel = Math.max(waterLevel, pond.waterLevel ?? -1.15);
       }
     }
 
-    // 6. Auto-carve river splines & floodplains (AABB-culled fast path)
+    // Rivers (AABB-culled)
     const rivers = macro.rivers || [];
     for (let ri = 0; ri < rivers.length; ri++) {
       const rb = this._riverBounds[ri];
@@ -268,7 +321,7 @@ export class TerrainEngine {
         h = lerp(h, bedY, 0.8 + innerT * 0.2);
         riverWeight = Math.max(riverWeight, 1);
         shoreWeight = Math.max(shoreWeight, 1);
-        roadWeight = 0; // Bridges carry roads over water
+        roadWeight = 0;
         hasWater = true;
         waterLevel = Math.max(waterLevel, river.waterLevel ?? -0.9);
       } else {
@@ -283,8 +336,10 @@ export class TerrainEngine {
       }
     }
 
-    // 7. Smooth bridge approach embankments (flush zero-step ramp onto wooden bridges)
-    for (const b of macro.bridges || []) {
+    // Bridge approach embankments
+    const bridges = macro.bridges || [];
+    for (let i = 0; i < bridges.length; i++) {
+      const b = bridges[i];
       const yaw = b.yaw || 0;
       const cos = Math.cos(yaw);
       const sin = Math.sin(yaw);
@@ -299,9 +354,10 @@ export class TerrainEngine {
       const absX = Math.abs(lx);
       if (absZ >= halfL - 3 && absZ <= halfL + 16 && absX <= halfW + 10) {
         const endY = (b.deckY ?? 2.3) - 1.15;
-        const zT = absZ <= halfL + 2
-          ? smoothstep((absZ - (halfL - 3)) / 5)
-          : smoothstep(1 - (absZ - (halfL + 2)) / 14);
+        const zT =
+          absZ <= halfL + 2
+            ? smoothstep((absZ - (halfL - 3)) / 5)
+            : smoothstep(1 - (absZ - (halfL + 2)) / 14);
         const xT = absX <= halfW + 1 ? 1 : smoothstep(1 - (absX - (halfW + 1)) / 9);
         h = lerp(h, endY, zT * xT);
       }
@@ -310,10 +366,47 @@ export class TerrainEngine {
     return { height: h, roadWeight, riverWeight, shoreWeight, hasWater, waterLevel };
   }
 
+  /**
+   * O(1) Baked Surface Sample (for chunk building & 2D map rendering without re-running noise).
+   */
+  sampleBakedFast(x, z) {
+    const cols = this.bakeCols;
+    const rows = this.bakeRows;
+    const gx = clamp((x - this.bakeMinX) / this.bakeStep, 0, cols - 1.0001);
+    const gz = clamp((z - this.bakeMinZ) / this.bakeStep, 0, rows - 1.0001);
+    const ix = gx | 0;
+    const iz = gz | 0;
+    const fx = gx - ix;
+    const fz = gz - iz;
+    const i00 = iz * cols + ix;
+    const i10 = i00 + 1;
+    const i01 = i00 + cols;
+    const i11 = i01 + 1;
+
+    const bh = this.bakedHeights;
+    const h0 = bh[i00] + (bh[i10] - bh[i00]) * fx;
+    const h1 = bh[i01] + (bh[i11] - bh[i01]) * fx;
+    const height = h0 + (h1 - h0) * fz;
+
+    const nearIdx = (Math.round(gz) * cols) + Math.round(gx);
+    const wFlag = this.bakedWater[nearIdx];
+    return {
+      height,
+      roadWeight: this.bakedRoad[nearIdx] / 255,
+      shoreWeight: this.bakedShore[nearIdx] / 255,
+      hasWater: wFlag > 0,
+      waterLevel: wFlag === 2 ? -1.15 : wFlag === 1 ? -0.9 : -Infinity,
+    };
+  }
+
   getBridgeDeckHeight(x, z) {
-    if (!this.macro?.bridges) return -Infinity;
+    const bridges = this.macro?.bridges;
+    if (!bridges) return -Infinity;
     let best = -Infinity;
-    for (const b of this.macro.bridges) {
+    for (let i = 0; i < bridges.length; i++) {
+      const b = bridges[i];
+      // Fast coarse reject before trig
+      if (Math.abs(x - b.x) > 26 || Math.abs(z - b.z) > 26) continue;
       const yaw = b.yaw || 0;
       const cos = Math.cos(yaw);
       const sin = Math.sin(yaw);
@@ -334,31 +427,28 @@ export class TerrainEngine {
     return best;
   }
 
+  /**
+   * O(1) 4-point Bilinear Interpolation over the baked 801x801 Float32Array heightmap!
+   * Zero runtime fBm / Ridge / Spline recalculation.
+   */
   getGroundHeight(x, z) {
-    const [cx, cz] = worldToChunkCoord(x, z);
-    const chunk = this.chunks.get(chunkCoordKey(cx, cz));
-    if (!chunk) {
+    if (!this.bakedHeights) {
       return this.sampleAnalytic(x, z).height;
     }
-
-    const { heights, segments, minX, minZ, size } = chunk;
-    const gx = clamp(((x - minX) / size) * segments, 0, segments - 1e-5);
-    const gz = clamp(((z - minZ) / size) * segments, 0, segments - 1e-5);
-    const ix = Math.floor(gx);
-    const iz = Math.floor(gz);
+    const cols = this.bakeCols;
+    const gx = clamp((x - this.bakeMinX) / this.bakeStep, 0, cols - 1.0001);
+    const gz = clamp((z - this.bakeMinZ) / this.bakeStep, 0, this.bakeRows - 1.0001);
+    const ix = gx | 0;
+    const iz = gz | 0;
     const fx = gx - ix;
     const fz = gz - iz;
-    const stride = segments + 1;
+    const i00 = iz * cols + ix;
+    const i01 = i00 + cols;
+    const bh = this.bakedHeights;
 
-    const hA = heights[iz * stride + ix];
-    const hB = heights[(iz + 1) * stride + ix];
-    const hC = heights[(iz + 1) * stride + (ix + 1)];
-    const hD = heights[iz * stride + (ix + 1)];
-
-    if (fx + fz <= 1) {
-      return hA + fx * (hD - hA) + fz * (hB - hA);
-    }
-    return hC + (1 - fx) * (hB - hC) + (1 - fz) * (hD - hC);
+    const h0 = bh[i00] + (bh[i00 + 1] - bh[i00]) * fx;
+    const h1 = bh[i01] + (bh[i01 + 1] - bh[i01]) * fx;
+    return h0 + (h1 - h0) * fz;
   }
 
   getHeight(x, z) {
@@ -368,7 +458,7 @@ export class TerrainEngine {
   }
 
   getNormal(x, z, target = this._normalTmp) {
-    const eps = 0.9;
+    const eps = 1.0;
     const hL = this.getHeight(x - eps, z);
     const hR = this.getHeight(x + eps, z);
     const hD = this.getHeight(x, z - eps);
@@ -379,7 +469,7 @@ export class TerrainEngine {
 
   getSlopeDeg(x, z) {
     const n = this.getNormal(x, z, this._normalTmp);
-    return (Math.acos(clamp(n.y, -1, 1)) * 180) / Math.PI;
+    return Math.acos(clamp(n.y, -1, 1)) * 57.29578;
   }
 
   getExclusionInfo(x, z) {
@@ -391,27 +481,32 @@ export class TerrainEngine {
 
     if (!macro) return { distToRoad, distToRiver, distToPond, inPoiClear };
 
-    for (const road of macro.roads || []) {
-      const d = pointToPolyline(x, z, road.points) - road.width * 0.5;
+    const roads = macro.roads || [];
+    for (let i = 0; i < roads.length; i++) {
+      const d = pointToPolyline(x, z, roads[i].points) - roads[i].width * 0.5;
       if (d < distToRoad) distToRoad = d;
     }
-    for (const river of macro.rivers || []) {
-      const d = pointToPolyline(x, z, river.points) - river.width * 0.5;
+    const rivers = macro.rivers || [];
+    for (let i = 0; i < rivers.length; i++) {
+      const d = pointToPolyline(x, z, rivers[i].points) - rivers[i].width * 0.5;
       if (d < distToRiver) distToRiver = d;
     }
-    for (const pond of macro.ponds || []) {
-      const d = Math.hypot(x - pond.x, z - pond.z) - (pond.waterRadius || 30);
+    const ponds = macro.ponds || [];
+    for (let i = 0; i < ponds.length; i++) {
+      const d = Math.hypot(x - ponds[i].x, z - ponds[i].z) - (ponds[i].waterRadius || 30);
       if (d < distToPond) distToPond = d;
     }
-    for (const poi of macro.pois || []) {
-      const clearR = poi.clearRadius ?? 30;
-      if (Math.hypot(x - poi.x, z - poi.z) < clearR) {
+    const pois = macro.pois || [];
+    for (let i = 0; i < pois.length; i++) {
+      const clearR = pois[i].clearRadius ?? 30;
+      if (Math.hypot(x - pois[i].x, z - pois[i].z) < clearR) {
         inPoiClear = true;
         break;
       }
     }
-    for (const b of macro.bridges || []) {
-      if (Math.hypot(x - b.x, z - b.z) < b.length * 0.7) {
+    const bridges = macro.bridges || [];
+    for (let i = 0; i < bridges.length; i++) {
+      if (Math.hypot(x - bridges[i].x, z - bridges[i].z) < bridges[i].length * 0.7) {
         inPoiClear = true;
         break;
       }
@@ -430,11 +525,10 @@ export class TerrainEngine {
       return { valid: false, reason: 'out_of_bounds' };
     }
 
-    const s = this.sampleAnalytic(x, z);
-    if (s.hasWater || s.riverWeight > 0.02 || s.height < 0.45) {
+    const s = this.sampleBakedFast(x, z);
+    if (s.hasWater || s.height < 0.45) {
       return { valid: false, reason: 'water_or_low' };
     }
-    // Keep wild field monsters on accessible basin & mid-plateau shelves, not isolated 55u cliff spires
     if (s.height > (opts.maxElevation ?? 34)) {
       return { valid: false, reason: 'high_cliff_peak' };
     }
@@ -473,7 +567,7 @@ export class TerrainEngine {
   }
 
   /**
-   * Builds a flat-shaded terrain chunk with exact 22 deg+ slope cliff vertex coloring.
+   * Builds a flat-shaded 160x160 terrain chunk directly from the O(1) baked heightmap!
    */
   buildChunkTerrainGroup(cx, cz) {
     const size = WORLD_CONFIG.CHUNK_SIZE;
@@ -489,17 +583,19 @@ export class TerrainEngine {
     const pos = geom.attributes.position;
     const count = pos.count;
     const heights = new Float32Array(count);
-    const samples = new Array(count);
+    const roadW = new Float32Array(count);
+    const shoreW = new Float32Array(count);
     let chunkHasWater = false;
     let chunkWaterY = -0.9;
 
     for (let i = 0; i < count; i++) {
       const wx = centerX + pos.getX(i);
       const wz = centerZ + pos.getZ(i);
-      const s = this.sampleAnalytic(wx, wz);
+      const s = this.sampleBakedFast(wx, wz);
       pos.setY(i, s.height);
       heights[i] = s.height;
-      samples[i] = s;
+      roadW[i] = s.roadWeight;
+      shoreW[i] = s.shoreWeight;
       if (s.hasWater) {
         chunkHasWater = true;
         chunkWaterY = Math.max(chunkWaterY, s.waterLevel);
@@ -507,8 +603,6 @@ export class TerrainEngine {
     }
 
     this.chunks.set(key, {
-      heights,
-      segments,
       minX: centerX - size * 0.5,
       minZ: centerZ - size * 0.5,
       size,
@@ -533,30 +627,27 @@ export class TerrainEngine {
       const y = heights[i];
       const ny = clamp(normals.getY(i), 0, 1);
       const slopeDeg = Math.acos(ny) * 57.29578;
-      const s = samples[i];
 
-      // Altitude-based low-saturation meadow tint (Basin -> Mid Plateau -> High Ridge)
       if (y < 8.0) {
         tmp.copy(cGrassLow).lerp(cGrassMid, smoothstep((y + 1.0) / 9.0));
       } else {
         tmp.copy(cGrassMid).lerp(cGrassHigh, smoothstep((y - 8.0) / 20.0));
       }
 
-      if (s.shoreWeight > 0.05) {
-        tmp.lerp(cShore, clamp(s.shoreWeight * 0.78, 0, 0.78));
+      if (shoreW[i] > 0.05) {
+        tmp.lerp(cShore, clamp(shoreW[i] * 0.78, 0, 0.78));
       }
 
-      if (s.roadWeight > 0.02) {
-        tmp.lerp(cRoad, clamp(s.roadWeight * 0.88, 0, 0.88));
+      if (roadW[i] > 0.02) {
+        tmp.lerp(cRoad, clamp(roadW[i] * 0.88, 0, 0.88));
       }
 
-      // Crisp 22 deg+ Slope Vertex Coloring (brown/gray cliff rock vs gentle meadow)
-      const slopeBlend = smoothstep((slopeDeg - 18.0) / 8.5); // ~50% at 22.2 deg, 100% by 26.5 deg
+      // 22 deg+ Slope Cliff Vertex Coloring
+      const slopeBlend = smoothstep((slopeDeg - 18.0) / 8.5);
       const highCragBlend = smoothstep((y - 36.0) / 14.0) * 0.85;
       const totalRock = clamp(Math.max(slopeBlend, highCragBlend), 0, 1);
 
       if (totalRock > 0.02) {
-        // Warm brown-gray at mid cliff angles (22~34 deg), cool dark slate on sheer walls (>36 deg)
         rockTmp.copy(cCliffBrown).lerp(cCliffRock, smoothstep((y - 10) / 26));
         rockTmp.lerp(cCliffDark, smoothstep((slopeDeg - 34) / 18));
         tmp.lerp(rockTmp, totalRock);

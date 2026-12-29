@@ -38,6 +38,11 @@ export class SkillSystem {
     this.projectiles = [];
     this.pendingAftershocks = [];
 
+    // Zero-GC scratch vectors for hot update loop
+    this._goalTmp = new THREE.Vector3();
+    this._toGoalTmp = new THREE.Vector3();
+    this._srcPosTmp = new THREE.Vector3();
+
     // Ground aura rings attached to scene (follow player)
     this._buildAuraVisuals();
   }
@@ -570,12 +575,12 @@ export class SkillSystem {
         continue;
       }
 
-      const goal = new THREE.Vector3(
+      const goal = this._goalTmp.set(
         p.target.position.x,
         p.target.position.y + p.target.hitHeight,
         p.target.position.z
       );
-      const toGoal = goal.clone().sub(p.mesh.position);
+      const toGoal = this._toGoalTmp.copy(goal).sub(p.mesh.position);
       const dist = toGoal.length();
       if (dist <= p.target.bodyRadius + 0.65) {
         const dmg = Math.round(
@@ -608,11 +613,12 @@ export class SkillSystem {
       this.vfx.triggerHitstop(COMBAT_CONFIG.HITSTOP_DURATION);
       this.cameraController.addShake(COMBAT_CONFIG.HEAVY_HIT_SHAKE);
 
+      this._srcPosTmp.set(a.x, 0, a.z);
       for (const enemy of enemies) {
         if (enemy.dead) continue;
         const d = Math.hypot(enemy.position.x - a.x, enemy.position.z - a.z);
         if (d <= a.radius + enemy.bodyRadius) {
-          const killed = enemy.takeDamage(a.damage, new THREE.Vector3(a.x, 0, a.z), 8.5);
+          const killed = enemy.takeDamage(a.damage, this._srcPosTmp, 8.5);
           if (!killed && a.applyStun && !enemy.isBoss) {
             enemy.applyStun(1.5);
           }

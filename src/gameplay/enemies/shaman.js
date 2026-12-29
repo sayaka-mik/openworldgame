@@ -71,18 +71,15 @@ export class ShamanEnemy extends EnemyBase {
     // Robe cone body
     const robe = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.48, 7), robeMat);
     robe.position.y = 0.74;
-    robe.castShadow = true;
     this.bodyPivot.add(robe);
 
     const mantle = new THREE.Mesh(new THREE.ConeGeometry(0.62, 0.56, 7), mantleMat);
     mantle.position.y = 1.24;
-    mantle.castShadow = true;
     this.bodyPivot.add(mantle);
 
     // Tall shaman mask
     const head = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.52, 0.36), maskMat);
     head.position.y = 1.72;
-    head.castShadow = true;
     this.bodyPivot.add(head);
 
     const crest = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.48, 5), mantleMat);
@@ -102,7 +99,6 @@ export class ShamanEnemy extends EnemyBase {
 
     const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 2.25, 6), staffMat);
     shaft.position.y = 0.55;
-    shaft.castShadow = true;
     this.weaponPivot.add(shaft);
 
     this.staffOrb = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), orbMat);
