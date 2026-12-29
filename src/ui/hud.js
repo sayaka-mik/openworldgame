@@ -196,15 +196,19 @@ export class HUD {
     // Active buff chips (only touch DOM when changed)
     const buffs = [];
     if (skillSystem.enchantTimer > 0) {
-      buffs.push(`<span class="buff-chip flash">인챈트 +35% ${skillSystem.enchantTimer.toFixed(1)}s</span>`);
+      buffs.push(
+        `<span class="buff-chip flash">황금 오러 +${skillSystem.getEnchantBonusPct()}% ${skillSystem.enchantTimer.toFixed(1)}s</span>`
+      );
     }
     if (skillSystem.waterTimer > 0) {
       const dr = stats.skills.water >= 4 ? ' · 피해-15%' : '';
       buffs.push(`<span class="buff-chip water">청수 회복${dr} ${skillSystem.waterTimer.toFixed(1)}s</span>`);
     }
     if (skillSystem.crimsonTimer > 0) {
-      const bonus = 40 + stats.skills.crimson * 5;
-      buffs.push(`<span class="buff-chip crimson">심홍 +${bonus}% ${skillSystem.crimsonTimer.toFixed(1)}s</span>`);
+      const bonus = skillSystem.getCrimsonBonusPct();
+      buffs.push(
+        `<span class="buff-chip crimson">심홍 +${bonus}% (열광 ${skillSystem.fanfareStacks}/${skillSystem.maxFanfareStacks}) ${skillSystem.crimsonTimer.toFixed(1)}s</span>`
+      );
     }
     if (skillSystem.constructs.length > 0) {
       buffs.push(`<span class="buff-chip flash">검인형 ×${skillSystem.constructs.length}</span>`);

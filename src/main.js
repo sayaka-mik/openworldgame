@@ -118,6 +118,17 @@ class GameApp {
           this.floatingText.spawn(pos.x, pos.y + 2.15, pos.z, `+${amount}`, 'heal');
         }
       },
+      onEnemyFrozen: (enemy) => {
+        if (this.floatingText && enemy) {
+          this.floatingText.spawn(
+            enemy.position.x,
+            enemy.position.y + enemy.hitHeight + 0.95,
+            enemy.position.z,
+            'FROZEN!',
+            'freeze'
+          );
+        }
+      },
     });
 
     this.enemies = [];
@@ -701,7 +712,7 @@ class GameApp {
     }
 
     if (skillKey === 'water') {
-      const res = this.skillSystem.castClearWater(this.player);
+      const res = this.skillSystem.castClearWater(this.player, this.enemies);
       if (res.ok) {
         if (this.floatingText && res.instantHeal > 0) {
           this.floatingText.spawn(
@@ -712,8 +723,9 @@ class GameApp {
             'heal'
           );
         }
-        const extra = res.empowered ? ' (저체력 1.4x 강화!)' : '';
-        this.hud.showToast(`청수의 막간 +${res.instantHeal} HP${extra}`);
+        const extra = res.empowered ? ' (저체력 1.4x!)' : '';
+        const freezeStr = res.frozenCount > 0 ? ` · ${res.frozenCount}기 빙결!` : '';
+        this.hud.showToast(`청수의 막간 +${res.instantHeal} HP${extra}${freezeStr}`);
       }
       return;
     }
@@ -721,7 +733,11 @@ class GameApp {
     if (skillKey === 'crimson') {
       const res = this.skillSystem.castCrimsonOvation(this.player);
       if (res.ok) {
-        this.hud.showToast(`심홍의 갈채 발동! 모든 피해 +${res.bonusPct}% (${res.duration}초)`, 'warn');
+        const fanStr = res.initialFanfare > 0 ? ` · 초기 열광 ${res.initialFanfare}` : '';
+        this.hud.showToast(
+          `심홍의 갈채! 피증 +${res.bonusPct}%${fanStr} (${res.duration}초)`,
+          'warn'
+        );
       }
       return;
     }

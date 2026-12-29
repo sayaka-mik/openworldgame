@@ -97,6 +97,7 @@ export class EnemyBase {
 
     this.activeTelegraph = null;
     this.glowMaterials = [];
+    this.freezeCrystal = null;
 
     // 3-tier distance AI LOD: 'active' (<=45u), 'low' (45~110u, 0.15s), 'sleep' (>110u, 0.5s check)
     this.aiTier = 'sleep';
@@ -253,6 +254,37 @@ export class EnemyBase {
     this.stateTimer = Math.max(this.stateTimer, duration);
   }
 
+  applyFreeze(duration = 1.5) {
+    if (this.dead) return false;
+    // Bosses freeze briefly (0.9s) so Lv.10 Clear Water feels impactful even on elites!
+    const effDuration = this.isBoss ? Math.min(duration, 0.9) : duration;
+    this.clearTelegraph();
+    this.state = 'FREEZE';
+    this.stateTimer = Math.max(this.stateTimer, effDuration);
+    if (!this.freezeCrystal) {
+      const mat = new THREE.MeshStandardMaterial({
+        color: 0x8ef2ff,
+        emissive: 0x3ec8e8,
+        emissiveIntensity: 0.55,
+        flatShading: true,
+        transparent: true,
+        opacity: 0.46,
+        roughness: 0.18,
+      });
+      const r = Math.max(0.85, this.bodyRadius * 1.38);
+      this.freezeCrystal = new THREE.Mesh(new THREE.OctahedronGeometry(r, 0), mat);
+      this.freezeCrystal.scale.set(1.0, Math.max(1.2, (this.hitHeight * 1.25) / r), 1.0);
+      this.freezeCrystal.position.y = this.hitHeight;
+      this.root.add(this.freezeCrystal);
+    }
+    this.freezeCrystal.visible = true;
+    for (const m of this.glowMaterials) {
+      m.emissive.setHex(0x4bcfff);
+      m.emissiveIntensity = 0.65;
+    }
+    return true;
+  }
+
   /**
    * Subclass hook for custom damage mitigation / guard / guard-break mechanics.
    * @returns {{ damage: number, guarded: boolean, guardBroken: boolean }}
@@ -289,7 +321,8 @@ export class EnemyBase {
     const dz = this.position.z - sourcePos.z;
     const len = Math.hypot(dx, dz) || 1;
     const guardKbMult = resolved.guarded ? 0.25 : 1.0;
-    const effectiveKb = knockbackPower * (1 - this.poise * 0.72) * guardKbMult;
+    const freezeKbMult = this.state === 'FREEZE' ? 0.12 : 1.0;
+    const effectiveKb = knockbackPower * (1 - this.poise * 0.72) * guardKbMult * freezeKbMult;
     this.knockbackVel.set((dx / len) * effectiveKb, 0, (dz / len) * effectiveKb);
 
     if (this.state === 'IDLE') {
@@ -297,12 +330,14 @@ export class EnemyBase {
     }
 
     if (resolved.guardBroken) {
+      if (this.freezeCrystal) this.freezeCrystal.visible = false;
       this.applyStun(2.0);
     } else if (
       !resolved.guarded &&
       !this.isBoss &&
       this.state !== 'ACTIVE' &&
       this.state !== 'STUN' &&
+      this.state !== 'FREEZE' &&
       this.poise < 0.6
     ) {
       if (this.state !== 'WINDUP' || this.stateTimer < 0.25) {
@@ -325,6 +360,7 @@ export class EnemyBase {
     this.aiTier = 'sleep';
     this.clearTelegraph();
     this.stunHalo.visible = false;
+    if (this.freezeCrystal) this.freezeCrystal.visible = false;
     this.root.visible = false;
     this._burstPosTmp.set(this.position.x, this.position.y + this.hitHeight, this.position.z);
     this.vfx.spawnHitBurst(
@@ -351,6 +387,7 @@ export class EnemyBase {
     this.attackCooldown = 0.5;
     this.hitFlashTimer = 0;
     this.stunHalo.visible = false;
+    if (this.freezeCrystal) this.freezeCrystal.visible = false;
     this.knockbackVel.set(0, 0, 0);
     this.position.set(this.spawnX, this.terrain.getHeight(this.spawnX, this.spawnZ), this.spawnZ);
     this.yaw = this.spawnYaw;
@@ -486,7 +523,14 @@ export class EnemyBase {
     if (this.hitFlashTimer > 0) {
       this.hitFlashTimer = Math.max(0, this.hitFlashTimer - stepDt);
       if (this.hitFlashTimer === 0) {
-        this.setRedTelegraphGlow(this.state === 'WINDUP' ? 0.7 : 0);
+        if (this.state === 'FREEZE') {
+          for (const m of this.glowMaterials) {
+            m.emissive.setHex(0x4bcfff);
+            m.emissiveIntensity = 0.65;
+          }
+        } else {
+          this.setRedTelegraphGlow(this.state === 'WINDUP' ? 0.7 : 0);
+        }
       }
     }
 
@@ -507,7 +551,21 @@ export class EnemyBase {
       this.attackCooldown = Math.max(0, this.attackCooldown - stepDt);
     }
 
-    if (this.state === 'STUN') {
+    if (this.state === 'FREEZE') {
+      this.stunHalo.visible = false;
+      this.stateTimer -= stepDt;
+      if (this.freezeCrystal) {
+        this.freezeCrystal.visible = true;
+        this.freezeCrystal.rotation.y += stepDt * 0.7;
+      }
+      if (this.stateTimer <= 0) {
+        if (this.freezeCrystal) this.freezeCrystal.visible = false;
+        this.setRedTelegraphGlow(0);
+        this._burstPosTmp.set(this.position.x, this.position.y + this.hitHeight, this.position.z);
+        this.vfx.spawnHitBurst(this._burstPosTmp, 0x9ef4ff, 8, 5.2);
+        this.state = 'CHASE';
+      }
+    } else if (this.state === 'STUN') {
       this.stateTimer -= stepDt;
       this.stunHalo.visible = true;
       this.stunHalo.rotation.z += stepDt * 7;

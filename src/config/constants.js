@@ -92,9 +92,9 @@ export const ASCENSION_RANKS = [
 
 export const SKILL_ENERGY_CONFIG = {
   MAX_ENERGY: 100,
-  ON_NORMAL_HIT: 6,
-  ON_SKILL_USE: 18,
-  ON_KILL: 15,
+  ON_NORMAL_HIT: 3.5, // Tuned down from 6 so Ultimate feels earned via full skill rotation
+  ON_SKILL_USE: 11,   // Tuned down from 18
+  ON_KILL: 9,         // Tuned down from 15
 };
 
 export const ENEMY_SCALING_CONFIG = {

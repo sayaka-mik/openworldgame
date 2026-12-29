@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { COMBAT_CONFIG, PLAYER_CONFIG, SKILL_ENERGY_CONFIG } from '../config/constants.js';
+import { getSkillSpec } from './stats.js';
 
 /**
  * 4-Skill Cycle & Energy Combat Engine:
@@ -18,6 +19,7 @@ export class SkillSystem {
     this.cameraController = deps.cameraController;
     this.audio = deps.audio || null;
     this.onPlayerHeal = deps.onPlayerHeal || null;
+    this.onEnemyFrozen = deps.onEnemyFrozen || null;
 
     this.energy = 0;
     this.cooldowns = {
@@ -27,12 +29,16 @@ export class SkillSystem {
       judgment: 0,
     };
 
-    // Active buff timers
+    // Active buff timers & Step 13 Crimson Fanfare stacks
     this.enchantTimer = 0;
     this.waterTimer = 0;
     this.waterHealMult = 1;
     this.waterTickAccum = 0;
     this.crimsonTimer = 0;
+    this.fanfareStacks = 0;
+    this.maxFanfareStacks = 10;
+    this.crimsonLv10InternalCd = 0;
+    this.flashLv10InternalCd = 0;
 
     // Summoned Sword Constructs & projectiles
     this.constructs = [];
@@ -81,11 +87,8 @@ export class SkillSystem {
   }
 
   getCooldownDuration(key) {
-    if (key === 'flash') return 10;
-    if (key === 'water') return 14;
-    if (key === 'crimson') return this.stats.skills.crimson >= 7 ? 16 : 20;
-    if (key === 'judgment') return 3;
-    return 10;
+    const lv = this.stats.skills[key] || 1;
+    return getSkillSpec(key, lv).cooldown;
   }
 
   isEnchanted() {
@@ -100,14 +103,30 @@ export class SkillSystem {
     return this.crimsonTimer > 0;
   }
 
+  addFanfare(amount) {
+    if (this.crimsonTimer <= 0 || amount <= 0) return;
+    this.fanfareStacks = Math.min(this.maxFanfareStacks, this.fanfareStacks + amount);
+  }
+
+  getCrimsonBonusPct() {
+    const spec = getSkillSpec('crimson', this.stats.skills.crimson || 1);
+    return Math.round((spec.baseBonus + this.fanfareStacks * 0.025) * 100);
+  }
+
+  getEnchantBonusPct() {
+    const spec = getSkillSpec('flash', this.stats.skills.flash || 1);
+    return Math.round(spec.enchantBonus * 100);
+  }
+
   getDamageMultiplier(isNormalAttack = false) {
     let mult = 1.0;
     if (isNormalAttack && this.enchantTimer > 0) {
-      mult *= 1.35;
+      const fSpec = getSkillSpec('flash', this.stats.skills.flash || 1);
+      mult *= 1 + fSpec.enchantBonus;
     }
     if (this.crimsonTimer > 0) {
-      const lv = this.stats.skills.crimson;
-      mult *= 1 + (0.4 + lv * 0.05);
+      const cSpec = getSkillSpec('crimson', this.stats.skills.crimson || 1);
+      mult *= 1 + cSpec.baseBonus + this.fanfareStacks * 0.025;
     }
     return mult;
   }
@@ -130,15 +149,67 @@ export class SkillSystem {
 
   /**
    * Called whenever a player attack connects with an enemy.
-   * Applies Crimson Ovation 4% MaxHP self-drain (never drops HP below 50% MaxHP).
+   * Applies Crimson Ovation 4% MaxHP self-drain (+2 Fanfare stacks),
+   * Flash Lv.10 golden chain flash bonus, and Crimson Lv.10 crimson cleave + self-heal!
    */
   applyCrimsonSelfDrain(player) {
     if (this.crimsonTimer <= 0 || player.dead) return;
+    const lv = this.stats.skills.crimson || 1;
     const maxHp = this.stats.maxHp;
-    const floorHp = Math.ceil(maxHp * 0.5);
+    const floorRatio = lv >= 7 ? 0.4 : 0.5;
+    const floorHp = Math.ceil(maxHp * floorRatio);
     if (player.hp <= floorHp) return;
     const cost = Math.max(1, Math.round(maxHp * 0.04));
     player.hp = Math.max(floorHp, player.hp - cost);
+    this.addFanfare(2);
+    if (lv >= 4) this.addEnergy(1.5);
+  }
+
+  onPlayerAttackHit(player, primaryEnemy, enemies, onEnemyHit, src = 'normal') {
+    this.applyCrimsonSelfDrain(player);
+
+    // Flash Lv.10: Golden chain flash bonus strike on enchanted hits!
+    if (
+      this.enchantTimer > 0 &&
+      (this.stats.skills.flash || 1) >= 10 &&
+      this.flashLv10InternalCd <= 0 &&
+      primaryEnemy &&
+      !primaryEnemy.dead
+    ) {
+      this.flashLv10InternalCd = 0.45;
+      const bonusDmg = Math.round(this.stats.baseAtk * 0.65 * this.getDamageMultiplier(false));
+      const killed = primaryEnemy.takeDamage(bonusDmg, player.position, 2.5, { source: 'skill' });
+      const info = primaryEnemy.lastDamageInfo || { damage: bonusDmg, guarded: false, guardBroken: false };
+      this._goalTmp.set(primaryEnemy.position.x, primaryEnemy.position.y + primaryEnemy.hitHeight, primaryEnemy.position.z);
+      this.vfx.spawnHitBurst(this._goalTmp, 0xffe04a, 9, 6.2);
+      if (onEnemyHit) onEnemyHit(primaryEnemy, killed, 'skill', info.damage, info);
+    }
+
+    // Crimson Lv.10 (Furina C6 style): MaxHP-scaling crimson AoE cleave + 3% MaxHP self-heal!
+    if (
+      this.crimsonTimer > 0 &&
+      (this.stats.skills.crimson || 1) >= 10 &&
+      this.crimsonLv10InternalCd <= 0 &&
+      src !== 'crimson_cleave'
+    ) {
+      this.crimsonLv10InternalCd = 0.65;
+      const cleaveDmg = Math.round(this.stats.maxHp * 0.06 * this.getDamageMultiplier(false));
+      const selfHeal = Math.max(1, Math.round(this.stats.maxHp * 0.03));
+      player.hp = Math.min(this.stats.maxHp, player.hp + selfHeal);
+      this.addFanfare(2);
+      if (this.onPlayerHeal) this.onPlayerHeal(selfHeal, player.position);
+      this.vfx.spawnShockwaveRing(player.position.x, player.position.z, 4.4, 0xff5252, 0.28);
+
+      for (const e of enemies || []) {
+        if (e.dead) continue;
+        const d = Math.hypot(e.position.x - player.position.x, e.position.z - player.position.z);
+        if (d <= 4.4 + e.bodyRadius) {
+          const killed = e.takeDamage(cleaveDmg, player.position, 3.8, { source: 'skill' });
+          const info = e.lastDamageInfo || { damage: cleaveDmg, guarded: false, guardBroken: false };
+          if (onEnemyHit) onEnemyHit(e, killed, 'crimson', info.damage, info);
+        }
+      }
+    }
   }
 
   /**
@@ -198,18 +269,19 @@ export class SkillSystem {
     player.yaw = strikeYaw;
     player.triggerSkillPose('flash', 0.28);
 
-    // Activate 6s weapon enchantment (+35% normal attack damage)
+    // Activate 6s golden weapon aura enchantment
     this.enchantTimer = 6.0;
 
-    // VFX & SFX
+    // VFX & SFX (Golden Flash Sever trail & slash!)
     if (this.audio) this.audio.playSkillFlash();
-    this.vfx.spawnDashTrail(startPos, player.position, 0x9cf0ff);
-    this.vfx.spawnSlashArc(player.position, strikeYaw, 4.2, 0, 0x9cf0ff);
+    this.vfx.spawnDashTrail(startPos, player.position, 0xffe054);
+    this.vfx.spawnSlashArc(player.position, strikeYaw, 4.2, 0, 0xffe054);
     this.cameraController.addShake(0.24);
 
-    // Damage enemies in wide impact cone around arrival
+    // Damage enemies in wide impact cone around arrival (table-driven Lv.1~10 dmgMult)
+    const fSpec = getSkillSpec('flash', lv);
     const dmg = Math.round(
-      this.stats.baseAtk * (1.75 + (lv - 1) * 0.24) * this.getDamageMultiplier(false)
+      this.stats.baseAtk * fSpec.dmgMult * this.getDamageMultiplier(false)
     );
     let hitAny = false;
     const strikeCenterX = player.position.x + Math.sin(strikeYaw) * 1.4;
@@ -251,43 +323,63 @@ export class SkillSystem {
   }
 
   /**
-   * [2] 청수의 막간 (Interlude of Clear Water)
+   * [2] 청수의 막간 (Interlude of Clear Water) — Lv.10 freezes enemies in 6.5u for 1.5s!
    */
-  castClearWater(player) {
+  castClearWater(player, enemies = []) {
     if (player.dead || this.cooldowns.water > 0) return { ok: false };
 
     const lv = this.stats.skills.water;
+    const wSpec = getSkillSpec('water', lv);
     this.cooldowns.water = this.getCooldownDuration('water');
     this.addEnergy(SKILL_ENERGY_CONFIG.ON_SKILL_USE);
 
     const maxHp = this.stats.maxHp;
     const lowHpBonus = lv >= 7 && player.hp <= maxHp * 0.6 ? 1.4 : 1.0;
 
-    // Base 25% instant (+1.5% per lv above 1) * lowHpBonus
-    const instantPct = (0.25 + (lv - 1) * 0.015) * lowHpBonus;
+    const instantPct = wSpec.instantPct * lowHpBonus;
     const instantHeal = Math.round(maxHp * instantPct);
+    const prevHp = player.hp;
     player.hp = Math.min(maxHp, player.hp + instantHeal);
+    if (player.hp > prevHp) this.addFanfare(3);
 
     this.waterTimer = 6.0;
     this.waterHealMult = lowHpBonus;
     this.waterTickAccum = 0;
 
     if (this.audio) this.audio.playSkillWater();
-    this.vfx.spawnShockwaveRing(player.position.x, player.position.z, 4.5, 0x6cd8f0, 0.45);
+    this.vfx.spawnShockwaveRing(player.position.x, player.position.z, lv >= 10 ? 6.5 : 4.5, 0x6cd8f0, 0.45);
     this.vfx.spawnHealBurst(player.position, 0x5ccae6, 0xd4f7ff, 18);
 
-    return { ok: true, instantHeal, empowered: lowHpBonus > 1 };
+    // Step 13 Lv.10: Freeze all enemies within 6.5u for 1.5 seconds!
+    let frozenCount = 0;
+    if (lv >= 10) {
+      for (const e of enemies || []) {
+        if (e.dead) continue;
+        const d = Math.hypot(e.position.x - player.position.x, e.position.z - player.position.z);
+        if (d <= 6.5 + e.bodyRadius) {
+          if (e.applyFreeze(1.5)) {
+            frozenCount += 1;
+            if (this.onEnemyFrozen) this.onEnemyFrozen(e);
+          }
+        }
+      }
+    }
+
+    return { ok: true, instantHeal, empowered: lowHpBonus > 1, frozenCount };
   }
 
   /**
-   * [3] 심홍의 갈채 (Crimson Ovation)
+   * [3] 심홍의 갈채 (Crimson Ovation — Furina-style Fanfare stack mechanic!)
    */
   castCrimsonOvation(player) {
     if (player.dead || this.cooldowns.crimson > 0) return { ok: false };
 
     const lv = this.stats.skills.crimson;
+    const cSpec = getSkillSpec('crimson', lv);
     this.cooldowns.crimson = this.getCooldownDuration('crimson');
-    this.crimsonTimer = lv >= 4 ? 15.0 : 12.0;
+    this.crimsonTimer = cSpec.duration;
+    this.maxFanfareStacks = cSpec.maxFanfare;
+    this.fanfareStacks = lv >= 7 ? Math.floor(cSpec.maxFanfare * 0.5) : 0;
 
     // Activate buff first so Lv.4+ energy bonus applies cleanly
     this.addEnergy(SKILL_ENERGY_CONFIG.ON_SKILL_USE);
@@ -302,7 +394,12 @@ export class SkillSystem {
     );
     this.cameraController.addShake(0.18);
 
-    return { ok: true, duration: this.crimsonTimer, bonusPct: 40 + lv * 5 };
+    return {
+      ok: true,
+      duration: this.crimsonTimer,
+      bonusPct: this.getCrimsonBonusPct(),
+      initialFanfare: this.fanfareStacks,
+    };
   }
 
   /**
@@ -313,10 +410,11 @@ export class SkillSystem {
     if (this.energy < SKILL_ENERGY_CONFIG.MAX_ENERGY) return { ok: false, reason: 'energy' };
 
     const lv = this.stats.skills.judgment;
+    const jSpec = getSkillSpec('judgment', lv);
     this.energy = 0;
     this.cooldowns.judgment = this.getCooldownDuration('judgment');
 
-    const radius = lv >= 4 ? 13.0 : 10.0;
+    const radius = jSpec.radius;
     const cx = player.position.x;
     const cz = player.position.z;
 
@@ -332,8 +430,9 @@ export class SkillSystem {
     this.vfx.triggerHitstop(COMBAT_CONFIG.ULT_HITSTOP_DURATION); // 80ms hitstop!
     this.cameraController.addShake(COMBAT_CONFIG.ULT_SHAKE);
 
+    const lv10PierceMult = lv >= 10 ? 1.25 : 1.0;
     const dmg = Math.round(
-      this.stats.baseAtk * (3.6 + (lv - 1) * 0.45) * this.getDamageMultiplier(false)
+      this.stats.baseAtk * jSpec.dmgMult * lv10PierceMult * this.getDamageMultiplier(false)
     );
     const applyStun = lv >= 7;
     let hitCount = 0;
@@ -489,16 +588,21 @@ export class SkillSystem {
     this.enchantTimer = 0;
     this.waterTimer = 0;
     this.crimsonTimer = 0;
+    this.fanfareStacks = 0;
+    this.crimsonLv10InternalCd = 0;
+    this.flashLv10InternalCd = 0;
     this.cooldowns = { flash: 0, water: 0, crimson: 0, judgment: 0 };
   }
 
   update(dt, time, player, enemies, onEnemyHit) {
-    // Cooldowns
+    // Cooldowns & internal procs
     for (const k of Object.keys(this.cooldowns)) {
       if (this.cooldowns[k] > 0) {
         this.cooldowns[k] = Math.max(0, this.cooldowns[k] - dt);
       }
     }
+    if (this.crimsonLv10InternalCd > 0) this.crimsonLv10InternalCd = Math.max(0, this.crimsonLv10InternalCd - dt);
+    if (this.flashLv10InternalCd > 0) this.flashLv10InternalCd = Math.max(0, this.flashLv10InternalCd - dt);
 
     // Enchant timer
     if (this.enchantTimer > 0) {
@@ -506,16 +610,17 @@ export class SkillSystem {
     }
     player.setWeaponEnchantVisual(this.enchantTimer > 0);
 
-    // Clear Water HoT (5% MaxHP per second for 6s)
+    // Clear Water HoT (table-driven Lv.1~10 per-sec heal, builds Crimson Fanfare!)
     if (this.waterTimer > 0) {
       this.waterTimer = Math.max(0, this.waterTimer - dt);
       this.waterTickAccum += dt;
       if (this.waterTickAccum >= 1.0 && !player.dead) {
         this.waterTickAccum -= 1.0;
-        const lv = this.stats.skills.water;
-        const perSecPct = (0.05 + (lv - 1) * 0.0035) * this.waterHealMult;
+        const wSpec = getSkillSpec('water', this.stats.skills.water || 1);
+        const perSecPct = wSpec.hotPct * this.waterHealMult;
         const tickHeal = Math.max(1, Math.round(this.stats.maxHp * perSecPct));
         player.hp = Math.min(this.stats.maxHp, player.hp + tickHeal);
+        this.addFanfare(2);
         if (this.onPlayerHeal) this.onPlayerHeal(tickHeal, player.position);
         this.vfx.spawnHealBurst(player.position, 0x6cd8f0, 0xd8f8ff, 5);
       }
@@ -524,6 +629,9 @@ export class SkillSystem {
     // Crimson Ovation timer
     if (this.crimsonTimer > 0) {
       this.crimsonTimer = Math.max(0, this.crimsonTimer - dt);
+      if (this.crimsonTimer <= 0) {
+        this.fanfareStacks = 0;
+      }
     }
 
     // Update ground aura visuals following player

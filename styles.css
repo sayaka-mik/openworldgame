@@ -149,6 +149,13 @@ body.touch-mode #game-canvas {
   text-shadow: 0 0 16px rgba(255, 190, 60, 0.95), 0 2px 6px rgba(0, 0, 0, 0.95);
 }
 
+.dmg-freeze {
+  font-size: 22px;
+  letter-spacing: 0.08em;
+  color: #8ef5ff;
+  text-shadow: 0 0 16px rgba(96, 224, 255, 0.95), 0 2px 6px rgba(0, 0, 0, 0.95);
+}
+
 /* Character Overhead HP / Stamina / Buff HUD */
 .player-overhead-hud {
   position: fixed;
@@ -457,9 +464,9 @@ body.touch-mode #game-canvas {
 }
 
 .buff-chip.flash {
-  color: #a9f4ff;
-  border-color: rgba(143, 230, 245, 0.55);
-  background: rgba(100, 200, 230, 0.18);
+  color: #ffe885;
+  border-color: rgba(255, 214, 74, 0.65);
+  background: rgba(240, 186, 48, 0.22);
 }
 
 .buff-chip.water {
@@ -1906,8 +1913,23 @@ body.touch-mode .mobile-controls-layer {
 .skill-card-desc {
   font-size: 11.5px;
   color: #cdd8e0;
-  margin-bottom: 6px;
+  margin-bottom: 5px;
   line-height: 1.45;
+}
+
+.skill-next-hint {
+  font-size: 11px;
+  font-weight: 700;
+  color: #9ce7f5;
+  background: rgba(110, 200, 228, 0.1);
+  border-radius: 6px;
+  padding: 4px 8px;
+  margin-bottom: 6px;
+}
+
+.skill-next-hint.maxed {
+  color: #ffe082;
+  background: rgba(240, 196, 108, 0.15);
 }
 
 .milestone-list {

@@ -342,6 +342,34 @@ export class Player {
     bladeTip.position.y = 1.41;
     this.swordGroup.add(bladeTip);
 
+    // Step 13: Golden Yellow Blade Aura Shell (lights up clearly during Flash Sever enchantment!)
+    this.bladeAuraMat = new THREE.MeshBasicMaterial({
+      color: 0xffe04a,
+      transparent: true,
+      opacity: 0.46,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    this.bladeAuraMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.095, 1.38, 6), this.bladeAuraMat);
+    this.bladeAuraMesh.position.y = 0.82;
+    this.bladeAuraMesh.visible = false;
+    this.swordGroup.add(this.bladeAuraMesh);
+
+    this.bladeAuraCore = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.09, 0.135, 1.44, 6, 1, true),
+      new THREE.MeshBasicMaterial({
+        color: 0xffc824,
+        transparent: true,
+        opacity: 0.26,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      })
+    );
+    this.bladeAuraCore.position.y = 0.82;
+    this.bladeAuraCore.visible = false;
+    this.swordGroup.add(this.bladeAuraCore);
+
     this.swordGroup.rotation.x = Math.PI * 0.42;
     this.weaponPivot.add(this.swordGroup);
 
@@ -364,11 +392,14 @@ export class Player {
   }
 
   setWeaponEnchantVisual(active) {
-    if (this.hitFlashTimer > 0) return;
     this.bladeEnchanted = active;
+    if (this.bladeAuraMesh) this.bladeAuraMesh.visible = active;
+    if (this.bladeAuraCore) this.bladeAuraCore.visible = active;
+    if (this.hitFlashTimer > 0) return;
     if (active) {
-      this.bladeMat.emissive.setHex(0x6be8ff);
-      this.bladeMat.emissiveIntensity = 0.95;
+      // Vivid golden-yellow Flash Sever aura!
+      this.bladeMat.emissive.setHex(0xffcf2e);
+      this.bladeMat.emissiveIntensity = 1.15;
     } else {
       this.bladeMat.emissive.setHex(0x000000);
       this.bladeMat.emissiveIntensity = 0;
@@ -671,7 +702,7 @@ export class Player {
           const arcColor = this.skillSystem?.isCrimsonActive()
             ? 0xff7070
             : this.skillSystem?.isEnchanted()
-              ? 0x9cf0ff
+              ? 0xffe45c
               : 0xe8f6ff;
           this.vfx.spawnSlashArc(
             this.position,
@@ -786,8 +817,15 @@ export class Player {
     this.root.position.copy(this.position);
     this.root.rotation.y = this.yaw;
 
-    // Secondary Ponytail Swing Animation (responds to run speed, dodge roll, and vertical jump/fall)
+    // Secondary Ponytail Swing Animation + Golden Blade Aura Pulse
     this._updatePonytail(dt, moveMag);
+    if (this.bladeEnchanted && this.bladeAuraMesh && this.bladeAuraCore) {
+      const pulse = 1 + Math.sin(this.ponytailTime * 15) * 0.14;
+      this.bladeAuraMesh.scale.set(pulse, 1, pulse);
+      this.bladeAuraCore.scale.set(pulse * 1.15, 1, pulse * 1.15);
+      this.bladeAuraCore.rotation.y += dt * 7;
+      this.bladeAuraMat.opacity = 0.42 + Math.sin(this.ponytailTime * 18) * 0.12;
+    }
 
     this.iframeRing.visible = this.dodgeIFrameTimer > 0;
     if (this.iframeRing.visible) {
@@ -884,7 +922,7 @@ export class Player {
 
       if (this.skillSystem) {
         this.skillSystem.addEnergy(SKILL_ENERGY_CONFIG.ON_NORMAL_HIT);
-        this.skillSystem.applyCrimsonSelfDrain(this);
+        this.skillSystem.onPlayerAttackHit(this, enemy, enemies, onEnemyHit, 'normal');
       }
 
       this.vfx.triggerHitstop(dmgInfo.guarded ? COMBAT_CONFIG.HITSTOP_DURATION * 0.6 : COMBAT_CONFIG.HITSTOP_DURATION);
@@ -901,7 +939,7 @@ export class Player {
         : this.skillSystem?.isCrimsonActive()
           ? 0xff7a7a
           : this.skillSystem?.isEnchanted()
-            ? 0x9cf0ff
+            ? 0xffe45c
             : 0xfff2cc;
       this._hitPosTmp.set(enemy.position.x, enemy.position.y + enemy.hitHeight, enemy.position.z);
       this.vfx.spawnHitBurst(this._hitPosTmp, sparkColor, dmgInfo.guarded ? 7 : 11, dmgInfo.guarded ? 5.2 : 6.8);

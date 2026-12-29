@@ -1,4 +1,4 @@
-import { MATERIAL_LABELS, SKILL_META, SKILL_ORDER } from '../gameplay/stats.js';
+import { MATERIAL_LABELS, SKILL_META, SKILL_ORDER, getSkillSpec } from '../gameplay/stats.js';
 
 /**
  * Bonfire Modal: [스킬 성장 / 돌파 / 월드 등급]
@@ -119,12 +119,18 @@ export class StatModal {
             isBoundToE ? '✓ E 숏컷' : 'E 등록'
           }</button>`;
 
+      const spec = getSkillSpec(key, lv);
+      const nextPreviewHtml =
+        lv < 10
+          ? `<div class="skill-next-hint">다음 Lv.${lv + 1}: ${spec.nextHint}</div>`
+          : `<div class="skill-next-hint maxed">★ 최고 레벨 (Lv.10 극한 해금 완료)</div>`;
+
       card.innerHTML = `
         <div class="skill-card-top">
           <div class="skill-card-title">
             <span class="keycap">${hotkey}</span>
             <span>${meta.name}</span>
-            <span class="skill-lv-pill">Lv.${lv} / 10</span>
+            <span class="skill-lv-pill">Lv.${lv} / 10 · CD ${spec.cooldown}s</span>
           </div>
           <div class="skill-card-actions">
             ${eShortcutBtnHtml}
@@ -132,9 +138,11 @@ export class StatModal {
           </div>
         </div>
         <div class="skill-card-desc">${meta.summary}</div>
+        ${nextPreviewHtml}
         <div class="milestone-list">
-          <div class="milestone-tag ${lv >= 4 ? 'unlocked' : ''}">${lv >= 4 ? '✓ ' : '🔒 '}${meta.lv4}</div>
-          <div class="milestone-tag ${lv >= 7 ? 'unlocked' : ''}">${lv >= 7 ? '✓ ' : '🔒 '}${meta.lv7}</div>
+          <div class="milestone-tag ${lv >= 4 ? 'unlocked' : ''}">${lv >= 4 ? '✓ ' : '○ '}${meta.lv4}</div>
+          <div class="milestone-tag ${lv >= 7 ? 'unlocked' : ''}">${lv >= 7 ? '✓ ' : '○ '}${meta.lv7}</div>
+          <div class="milestone-tag ${lv >= 10 ? 'unlocked' : ''}">${lv >= 10 ? '✓ ' : '○ '}${meta.lv10}</div>
         </div>
       `;
 
