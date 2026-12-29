@@ -48,6 +48,7 @@ export class DebugOverlay {
       bgmLabel,
       renderer,
       dayNight,
+      dynamicSpawner,
     } = info;
     const [cx, cz] = worldToChunkCoord(playerPos.x, playerPos.z);
     const slope = terrain.getSlopeDeg(playerPos.x, playerPos.z);
@@ -73,9 +74,13 @@ export class DebugOverlay {
       ? `Time   : Day ${phaseInfo.day} · ${phaseInfo.clockStr} (${phaseInfo.label}) | Night ${phaseInfo.nightFactor.toFixed(2)}`
       : 'Time   : Day 1';
 
+    const dynStr = dynamicSpawner
+      ? ` | DynZones ${dynamicSpawner.activeZoneCount}/${dynamicSpawner.totalZoneCount}`
+      : '';
+
     this.contentEl.textContent = [
       `Perf   : ${this.fps} FPS (${this.avgFrameMs.toFixed(1)} ms) | Calls: ${calls} | Tris: ${tris.toLocaleString()}`,
-      `Chunks : ${activeChunkCount} active | Cur (${cx},${cz}) | Bake: ${terrain.bakeTimeMs}ms (801x801)`,
+      `Chunks : ${activeChunkCount} active | Cur (${cx},${cz}) | Bake: ${terrain.bakeTimeMs}ms${dynStr}`,
       `AI Mobs: ${aiActive} active / ${aiLow} low / ${aiSleep} sleep (${enemies.length} loaded)`,
       `World  : (${playerPos.x.toFixed(1)}, ${playerPos.y.toFixed(2)}, ${playerPos.z.toFixed(1)}) | Origin (${renderOrigin.x},${renderOrigin.z})`,
       `Area   : ${regionLabel} — ${zoneLabel} | Slope ${slope.toFixed(1)} deg`,

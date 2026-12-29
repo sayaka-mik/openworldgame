@@ -246,7 +246,9 @@ export class StatModal {
       <div class="inv-cell"><span>탁한 결정</span><strong>${s.materials.turbidCrystal}</strong></div>
       <div class="inv-cell"><span>약탈자의 표식</span><strong>${s.materials.raiderMark}</strong></div>
       <div class="inv-cell"><span>거인의 핵</span><strong>${s.materials.giantCore}</strong></div>
+      <div class="inv-cell"><span>마력 연마석</span><strong>${s.materials.enhanceStone || 0}</strong></div>
       <div class="inv-cell"><span>파괴 방지권</span><strong>${s.materials.protectionScroll || 0}</strong></div>
+      <div class="inv-cell"><span>누적 처치</span><strong>${s.totalKills}</strong></div>
     `;
 
     const nextRank = s.nextRankConfig;
@@ -434,7 +436,9 @@ export class StatModal {
             if (res.ok) {
               if (this.selectedArtifactId === art.id) this.selectedArtifactId = null;
               if (this.callbacks.onArtifactChanged) {
-                this.callbacks.onArtifactChanged(`성유물 분해 완료 (+탁한 결정 ${res.crystals})`);
+                this.callbacks.onArtifactChanged(
+                  `성유물 분해 완료 (+마력 연마석 ${res.stones} · 탁한 결정 ${res.crystals})`
+                );
               }
               this.render();
             }

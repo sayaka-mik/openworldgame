@@ -16,6 +16,7 @@ import { generateFieldMonsterPacks } from './world/monsterPcg.js';
 import { buildSkylineMountainRing } from './world/skylineRing.js';
 import { MATERIAL_LABELS, PlayerStats, SKILL_META } from './gameplay/stats.js';
 import { ARTIFACT_RARITIES, ArtifactSystem } from './gameplay/artifacts.js';
+import { DynamicSpawnManager } from './gameplay/dynamicSpawner.js';
 import { SkillSystem } from './gameplay/skills.js';
 import { Player } from './gameplay/player.js';
 import { InteractableManager } from './gameplay/interactables.js';
@@ -153,11 +154,17 @@ class GameApp {
     );
     this.regionManager.initMacroWorld(this.macro);
 
-    // Layer 3b: Deterministic ecosystem-driven monster packs strictly on valid ground
+    // Layer 3b: Deterministic Ecological Spawn Zones (45~55 valid ground slots outside town)
+    // Proximity Dynamic Spawner materializes zones <=95u and despawns >135u for steady 60 FPS!
     this.fieldMonsterPacks = generateFieldMonsterPacks(this.macro, this.terrain);
     this.regionManager.setFieldMonsterPacks(this.fieldMonsterPacks);
+    this.dynamicSpawner = new DynamicSpawnManager(
+      this.fieldMonsterPacks,
+      this.enemies,
+      (eDef, extra) => this._createEnemyInstance(eDef, extra)
+    );
 
-    // Step 14: Continuous Day/Night Cycle + Village Night Glow
+    // Step 14 + Step 19: Continuous Day/Night Cycle + 3x/Day Respawn Schedule (06:00 / 14:00 / 22:00)
     this.townPointLight = new THREE.PointLight(0xffbe66, 0, 74, 1.35);
     this.townPointLight.position.set(0, this.terrain.getGroundHeight(0, 354) + 12.5, 354);
     this.townPointLight.visible = false;
@@ -172,6 +179,7 @@ class GameApp {
       townPointLight: this.townPointLight,
       onNightFactorChange: (nf) => this.propFactory.setNightGlow(nf),
       onNewDay: (day, reason) => this._onNewDay(day, reason),
+      onRespawnCycle: (slot, label) => this._onRespawnCycle(slot, label),
     });
     this.dayNight.loadState(saved?.dayNight);
     this.artifactSystem.loadState(saved?.artifacts, this.dayNight.day);
@@ -220,6 +228,7 @@ class GameApp {
     this.regionManager.updateStreaming(this.initialSpawn.x, this.initialSpawn.z, true);
     this.player.respawnAt(this.initialSpawn.x, this.initialSpawn.z);
     this.player.setSpawnPoint(this.initialSpawn.x, this.initialSpawn.z);
+    this.dynamicSpawner.update(0, this.player.position, true);
 
     // 4. UI Systems (HUD, Bonfire Modal, M-key 2D World Map, F3 Debug)
     this.hud = new HUD();
@@ -597,11 +606,9 @@ class GameApp {
     this.scene.add(this.sunLight.target);
   }
 
-  _onChunkLoaded(chunkKey, pois, paletteKey, fieldPacks = []) {
-    this.interactables.spawnForChunkPois(chunkKey, pois, paletteKey);
-    this.interactables.spawnForFieldPacks(chunkKey, fieldPacks, paletteKey);
-
-    const spawned = [];
+  _createEnemyInstance(eDef, extra = {}) {
+    const factory = ENEMY_FACTORIES[eDef.archetype];
+    if (!factory) return null;
     const deps = {
       scene: this.worldRoot,
       terrain: this.terrain,
@@ -612,40 +619,45 @@ class GameApp {
       worldLevel: this.stats.worldLevel,
       playerLevel: this.stats.level,
     };
+    return factory(
+      {
+        ...eDef,
+        ...extra,
+      },
+      deps
+    );
+  }
 
+  _onChunkLoaded(chunkKey, pois, paletteKey, fieldPacks = []) {
+    this.interactables.spawnForChunkPois(chunkKey, pois, paletteKey);
+    this.interactables.spawnForFieldPacks(chunkKey, fieldPacks, paletteKey);
+
+    const spawned = [];
     const spawnPack = (prefix, enc, fallbackOffset = 0) => {
       for (let idx = 0; idx < (enc.enemies || []).length; idx++) {
         const eDef = enc.enemies[idx];
-        const factory = ENEMY_FACTORIES[eDef.archetype];
-        if (!factory) continue;
         const zoneLevelOffset =
           eDef.zoneLevelOffset ??
           enc.zoneLevelOffset ??
           (eDef.archetype === 'boss_warden' ? 3 : fallbackOffset);
-        const enemy = factory(
-          {
-            ...eDef,
-            zoneLevelOffset,
-            uid: `${prefix}:${enc.id}:${idx}`,
-            encounterId: enc.id,
-            leashRadius: enc.leashRadius,
-          },
-          deps
-        );
+        const enemy = this._createEnemyInstance(eDef, {
+          zoneLevelOffset,
+          uid: `${prefix}:${enc.id}:${idx}`,
+          encounterId: enc.id,
+          leashRadius: enc.leashRadius,
+        });
+        if (!enemy) continue;
         spawned.push(enemy);
         this.enemies.push(enemy);
       }
     };
 
+    // Only handcrafted POI encounters spawn with chunks; field spawn zones use Proximity DynamicSpawnManager!
     for (const poi of pois || []) {
       const poiOffset = poi.zoneLevelOffset ?? 0;
       for (const enc of poi.encounters || []) {
         spawnPack(poi.id, enc, poiOffset);
       }
-    }
-
-    for (const pack of fieldPacks || []) {
-      spawnPack('field', pack, pack.zoneLevelOffset ?? 0);
     }
 
     this.chunkEnemies.set(chunkKey, spawned);
@@ -878,6 +890,7 @@ class GameApp {
     this.skillSystem.resetTransient();
     this.player.respawnAt(destX, destZ);
     this.player.setSpawnPoint(destX, destZ);
+    if (this.dynamicSpawner) this.dynamicSpawner.update(0, this.player.position, true);
     this.activeBonfire = { position: new THREE.Vector3(bonfire.x, 0, bonfire.z) };
     this.cameraController.initialized = false;
     this.audio.playFastTravel();
@@ -994,12 +1007,8 @@ class GameApp {
     this.skillSystem.resetTransient();
     this.audio.playBonfireRest();
 
-    for (const enemy of this.enemies) {
-      enemy.resetForBonfire(this.stats.worldLevel, this.stats.level);
-    }
-
     if (showToast) {
-      this.hud.showToast('화톳불 휴식 완료 — 체력 회복 및 필드 재정비');
+      this.hud.showToast('화톳불 휴식 완료 — 체력 · 스태미나 회복');
     }
 
     this._persistState();
@@ -1012,13 +1021,34 @@ class GameApp {
     if (this.artifactSystem) {
       this.artifactSystem.onNewDay(day);
     }
+    if (this.interactables) {
+      this.interactables.resetDailyChests();
+    }
     if (this.npcManager) {
       this.npcManager.refreshQuestVisuals();
     }
     if (reason === 'natural') {
-      this.hud.showToast(`Day ${day} 새벽! 일일 의뢰 & 성유물 도전(3/3)이 새로 충전되었습니다.`, 'xp');
+      this.hud.showToast(
+        `Day ${day} 새벽! 전체 의뢰 · 보물상자 · 성유물 도전(3/3)이 새로 갱신되었습니다.`,
+        'xp'
+      );
     }
     this._persistState();
+  }
+
+  _onRespawnCycle(slot, label) {
+    if (this.dynamicSpawner) {
+      this.dynamicSpawner.triggerRespawn(this.player.position, false);
+    }
+    // Respawn dead POI/Boss enemies whose spawn point is >40u away from player (zero jarring pop-in!)
+    for (const enemy of this.enemies) {
+      if (enemy.dynamicZoneId || enemy.isTrialEnemy || !enemy.dead) continue;
+      const dist = Math.hypot(this.player.position.x - enemy.spawnX, this.player.position.z - enemy.spawnZ);
+      if (dist > 40) {
+        enemy.resetForBonfire(this.stats.worldLevel, this.stats.level);
+      }
+    }
+    this.hud.showToast(`들판 몬스터 리스폰! [${label}]`, 'dodge');
   }
 
   _startArtifactTrial() {
@@ -1131,7 +1161,7 @@ class GameApp {
 
     const scaledXp = Math.round(220 * this.stats.rewardMultiplier);
     const lvRes = this.stats.addXp(scaledXp);
-    const trialDrops = { turbidCrystal: 6, raiderMark: 4 };
+    const trialDrops = { turbidCrystal: 6, raiderMark: 4, enhanceStone: 8 };
     if (wl >= 1) trialDrops.giantCore = 1;
     if (Math.random() < 0.4) trialDrops.protectionScroll = 1;
     const gainedDrops = this.stats.addDrops(trialDrops);
@@ -1165,7 +1195,12 @@ class GameApp {
       this.player.restAtBonfire(bed.position);
       this.skillSystem.resetTransient();
       for (const enemy of this.enemies) {
-        enemy.resetForBonfire(this.stats.worldLevel, this.stats.level);
+        if (!enemy.dynamicZoneId && !enemy.isTrialEnemy) {
+          enemy.resetForBonfire(this.stats.worldLevel, this.stats.level);
+        }
+      }
+      if (this.dynamicSpawner) {
+        this.dynamicSpawner.triggerRespawn(this.player.position, true);
       }
       const newDay = this.dayNight.sleepToNextMorning();
       this.vfx.spawnHealBurst(this.player.position, 0xffe49e, 0xffffff, 22);
@@ -1176,7 +1211,7 @@ class GameApp {
         this.isSleeping = false;
         this.hud.showZoneBanner(`Day ${newDay} · 아침`, '중부 강변 마을');
         this.hud.showToast(
-          `Day ${newDay} 아침이 밝았습니다! 체력 회복 · 마을 일일 의뢰 3종 갱신`,
+          `Day ${newDay} 아침! 전체 의뢰 · 보물상자 · 몬스터 · 성유물 도전(3/3) 갱신`,
           'xp'
         );
       }, 420);
@@ -1207,6 +1242,7 @@ class GameApp {
     this.regionManager.reloadAllAround(this.initialSpawn.x, this.initialSpawn.z);
     this.player.respawnAt(this.initialSpawn.x, this.initialSpawn.z);
     this.player.setSpawnPoint(this.initialSpawn.x, this.initialSpawn.z);
+    if (this.dynamicSpawner) this.dynamicSpawner.resetAll(this.player.position);
     this.cameraController.initialized = false;
     this.hud.showToast('저장 데이터가 초기화되었습니다.');
   }
@@ -1275,6 +1311,10 @@ class GameApp {
 
     const lvRes = this.stats.addXp(enemy.xpReward);
     const dropPayload = { ...(enemy.drops || {}) };
+    // Step 19: Dedicated Artifact Enhance Stone (마력 연마석) drop on every monster kill!
+    dropPayload.enhanceStone =
+      (dropPayload.enhanceStone || 0) +
+      (enemy.isBoss ? 8 : enemy.archetype === 'ruin_construct' ? 3 : 1);
     // Step 16: Boss & Ruin Construct chance to drop Protection Scroll
     if (enemy.isBoss && Math.random() < 0.45) {
       dropPayload.protectionScroll = (dropPayload.protectionScroll || 0) + 1;
@@ -1283,6 +1323,10 @@ class GameApp {
     }
     const gainedDrops = this.stats.addDrops(dropPayload);
     const dropStr = this._formatDropsText(gainedDrops);
+
+    if (this.dynamicSpawner) {
+      this.dynamicSpawner.onEnemyKilled(enemy);
+    }
 
     // Step 16: Progress Active 2-Wave Artifact Trial!
     if (enemy.isTrialEnemy && this.activeTrial) {
@@ -1426,9 +1470,10 @@ class GameApp {
       }
     }
 
-    // Floating Origin, Chunked Streaming & Distant Vista Projection
+    // Floating Origin, Chunked Streaming, Proximity Dynamic Spawner & Distant Vista Projection
     this._updateFloatingOrigin();
     this.regionManager.updateStreaming(this.player.position.x, this.player.position.z);
+    if (this.dynamicSpawner) this.dynamicSpawner.update(dt, this.player.position);
     this.regionManager.updateVistaProxies(this.player.position.x, this.player.position.z);
 
     // Update VFX, props, interactables, NPCs, subtle water shimmer & spatial BGM crossfade
@@ -1523,6 +1568,7 @@ class GameApp {
       bgmLabel: this.audio.getCurrentTrackLabel(),
       renderer: this.renderer,
       dayNight: this.dayNight,
+      dynamicSpawner: this.dynamicSpawner,
     });
 
     this.renderer.render(this.scene, this.camera);

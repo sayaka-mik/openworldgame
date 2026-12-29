@@ -192,11 +192,13 @@ export class DayNightCycle {
     this.townPointLight = deps.townPointLight || null;
     this.onNightFactorChange = deps.onNightFactorChange || null;
     this.onNewDay = deps.onNewDay || null;
+    this.onRespawnCycle = deps.onRespawnCycle || null;
 
     this.day = 1;
     this.timeOfDay = MORNING_TIME; // [0, 1)
     this.timeScale = 1.0;
     this.nightFactor = 0;
+    this.lastRespawnSlot = this.getRespawnSlot(MORNING_TIME);
 
     // Reusable scratch objects (zero GC)
     this.sunOffset = new THREE.Vector3(60, 95, 48);
@@ -215,7 +217,24 @@ export class DayNightCycle {
     } else {
       this.timeOfDay = MORNING_TIME;
     }
+    this.lastRespawnSlot = this.getRespawnSlot(this.timeOfDay);
     this.applyVisuals();
+  }
+
+  /**
+   * Step 19: 3 scheduled world monster respawn windows per 24h in-game day:
+   *  - Slot 0: 06:00 ~ 13:59 (아침)
+   *  - Slot 1: 14:00 ~ 21:59 (오후)
+   *  - Slot 2: 22:00 ~ 05:59 (밤)
+   */
+  getRespawnSlot(t = this.timeOfDay) {
+    if (t >= 0.25 && t < 14 / 24) return 0;
+    if (t >= 14 / 24 && t < 22 / 24) return 1;
+    return 2;
+  }
+
+  getRespawnSlotLabel(slot) {
+    return slot === 0 ? '아침(06:00)' : slot === 1 ? '오후(14:00)' : '밤(22:00)';
   }
 
   serialize() {
@@ -228,6 +247,7 @@ export class DayNightCycle {
   reset() {
     this.day = 1;
     this.timeOfDay = MORNING_TIME;
+    this.lastRespawnSlot = this.getRespawnSlot(MORNING_TIME);
     this.applyVisuals();
   }
 
@@ -237,6 +257,7 @@ export class DayNightCycle {
   sleepToNextMorning() {
     this.day += 1;
     this.timeOfDay = MORNING_TIME;
+    this.lastRespawnSlot = this.getRespawnSlot(MORNING_TIME);
     this.applyVisuals();
     if (this.onNewDay) this.onNewDay(this.day, 'sleep');
     return this.day;
@@ -247,19 +268,22 @@ export class DayNightCycle {
    */
   setTimeOfDay(t) {
     this.timeOfDay = ((t % 1) + 1) % 1;
+    this.lastRespawnSlot = this.getRespawnSlot(this.timeOfDay);
     this.applyVisuals();
   }
 
   update(dt) {
     if (dt <= 0) return;
-    const prev = this.timeOfDay;
     this.timeOfDay += (dt * this.timeScale) / DAY_DURATION_SECONDS;
     if (this.timeOfDay >= 1.0) {
       this.timeOfDay -= Math.floor(this.timeOfDay);
       this.day += 1;
       if (this.onNewDay) this.onNewDay(this.day, 'natural');
-    } else if (prev < 0.25 && this.timeOfDay >= 0.25) {
-      // Just passed dawn — visuals naturally brighten
+    }
+    const slot = this.getRespawnSlot(this.timeOfDay);
+    if (slot !== this.lastRespawnSlot) {
+      this.lastRespawnSlot = slot;
+      if (this.onRespawnCycle) this.onRespawnCycle(slot, this.getRespawnSlotLabel(slot));
     }
     this.applyVisuals();
   }

@@ -327,7 +327,7 @@ export const EASTERN_PLAINS_MACRO = {
           z: 156,
           yaw: 0.8,
           xpReward: 110,
-          drops: { turbidCrystal: 5 },
+          drops: { turbidCrystal: 5, enhanceStone: 3 },
         },
       ],
       props: [
@@ -390,7 +390,7 @@ export const EASTERN_PLAINS_MACRO = {
           z: 194,
           yaw: -Math.PI / 2,
           xpReward: 145,
-          drops: { raiderMark: 4, turbidCrystal: 3 },
+          drops: { raiderMark: 4, turbidCrystal: 3, enhanceStone: 4 },
         },
       ],
       props: [
@@ -505,7 +505,7 @@ export const EASTERN_PLAINS_MACRO = {
           z: -138,
           yaw: 0.2,
           xpReward: 185,
-          drops: { raiderMark: 6 },
+          drops: { raiderMark: 6, enhanceStone: 5 },
         },
       ],
       props: [
@@ -566,7 +566,7 @@ export const EASTERN_PLAINS_MACRO = {
           z: -436,
           yaw: 0,
           xpReward: 205,
-          drops: { turbidCrystal: 6, raiderMark: 3 },
+          drops: { turbidCrystal: 6, raiderMark: 3, enhanceStone: 5 },
         },
       ],
       props: [
@@ -626,7 +626,7 @@ export const EASTERN_PLAINS_MACRO = {
           z: -536,
           yaw: -0.5,
           xpReward: 240,
-          drops: { giantCore: 2 },
+          drops: { giantCore: 2, enhanceStone: 8 },
           requiresBossDefeat: 'north_cliff_boss',
         },
       ],

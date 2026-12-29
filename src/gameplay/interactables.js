@@ -70,6 +70,20 @@ export class InteractableManager {
     this.markEncounterCleared(encounterId);
   }
 
+  /**
+   * Step 19: Daily Treasure Chest Re-Farming Reset (on new Day / Inn Bed Sleep).
+   * Resets all opened chests & cluster/boss chest locks while keeping discovered Bonfires permanent!
+   */
+  resetDailyChests() {
+    this.openedChests.clear();
+    this.clearedEncounters.clear();
+    for (const item of this.items.values()) {
+      if (item.type === 'chest' && item.resetVisualState) {
+        item.resetVisualState();
+      }
+    }
+  }
+
   markEncounterCleared(encounterId) {
     if (!encounterId) return null;
     const wasCleared = this.clearedEncounters.has(encounterId);
@@ -311,6 +325,13 @@ export class InteractableManager {
       },
       setOpenedVisual: () => {
         beacon.visible = false;
+      },
+      resetVisualState: () => {
+        entry.opened = false;
+        entry.openAnim = 0;
+        lidPivot.rotation.x = 0;
+        beacon.visible = true;
+        entry.syncLockVisual();
       },
       updateOpenAnim: (dt) => {
         if (lidPivot.rotation.x > -1.15) {

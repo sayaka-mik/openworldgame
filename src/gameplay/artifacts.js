@@ -41,10 +41,10 @@ export const ARTIFACT_SETS = {
 export const ARTIFACT_SET_KEYS = Object.keys(ARTIFACT_SETS);
 
 export const ARTIFACT_RARITIES = {
-  normal: { id: 'normal', label: '노말', color: '#c4cdd4', rank: 1, baseMult: 1.0, stepMult: 1.0, salvageCrystal: 2 },
-  rare: { id: 'rare', label: '레어', color: '#6ec6ff', rank: 2, baseMult: 1.18, stepMult: 1.14, salvageCrystal: 4 },
-  epic: { id: 'epic', label: '에픽', color: '#c78aff', rank: 3, baseMult: 1.38, stepMult: 1.28, salvageCrystal: 7 },
-  legendary: { id: 'legendary', label: '전설', color: '#ffcb59', rank: 4, baseMult: 1.62, stepMult: 1.44, salvageCrystal: 12 },
+  normal: { id: 'normal', label: '노말', color: '#c4cdd4', rank: 1, baseMult: 1.0, stepMult: 1.0, salvageCrystal: 2, salvageStone: 2 },
+  rare: { id: 'rare', label: '레어', color: '#6ec6ff', rank: 2, baseMult: 1.18, stepMult: 1.14, salvageCrystal: 4, salvageStone: 4 },
+  epic: { id: 'epic', label: '에픽', color: '#c78aff', rank: 3, baseMult: 1.38, stepMult: 1.28, salvageCrystal: 6, salvageStone: 6 },
+  legendary: { id: 'legendary', label: '전설', color: '#ffcb59', rank: 4, baseMult: 1.62, stepMult: 1.44, salvageCrystal: 10, salvageStone: 10 },
 };
 
 export const ARTIFACT_STAT_META = {
@@ -93,18 +93,24 @@ export function isEnhanceDangerZone(currentLevel) {
 
 export function getEnhanceCost(currentLevel) {
   const nextLv = Math.max(1, Math.floor(currentLevel) + 1);
+  // Step 19: Dedicated Artifact Enhance Stone (마력 연마석) + Tiered Field Materials
   if (nextLv <= 5) {
-    return { turbidCrystal: 1 + nextLv };
+    const stoneSteps = [2, 3, 5, 7, 10];
+    const crystalSteps = [4, 7, 10, 14, 18];
+    return {
+      enhanceStone: stoneSteps[nextLv - 1],
+      turbidCrystal: crystalSteps[nextLv - 1],
+    };
   }
   if (nextLv <= 9) {
     return {
-      turbidCrystal: 4 + (nextLv - 5) * 2,
-      raiderMark: 2 + (nextLv - 5) * 2,
+      enhanceStone: 14 + (nextLv - 6) * 4,
+      raiderMark: 12 + (nextLv - 6) * 6,
     };
   }
   return {
-    raiderMark: 10 + (nextLv - 9) * 3,
-    giantCore: 1 + Math.floor((nextLv - 10) / 3),
+    enhanceStone: 30 + (nextLv - 10) * 5,
+    giantCore: 2 + Math.floor((nextLv - 10) / 2),
   };
 }
 
@@ -308,12 +314,14 @@ export class ArtifactSystem {
     if (idx < 0 || this.isEquipped(id)) return { ok: false, reason: 'equipped_or_missing' };
     const art = this.inventory[idx];
     const rMeta = ARTIFACT_RARITIES[art.rarity] || ARTIFACT_RARITIES.normal;
+    const stones = (rMeta.salvageStone || 2) + Math.floor(art.level * 2);
     const crystals = rMeta.salvageCrystal + Math.floor(art.level * 1.5);
     this.inventory.splice(idx, 1);
     if (playerStats) {
+      playerStats.materials.enhanceStone = (playerStats.materials.enhanceStone || 0) + stones;
       playerStats.materials.turbidCrystal += crystals;
     }
-    return { ok: true, crystals, artifact: art };
+    return { ok: true, stones, crystals, artifact: art };
   }
 
   /**

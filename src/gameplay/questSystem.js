@@ -12,6 +12,7 @@ export class QuestSystem {
     this.storyDefs = QUEST_DEFS;
     this.currentDay = 1;
     this.dailyDefs = getDailyQuestsForDay(1);
+    this.dailyCompletedCount = 0;
     this.dailyAllClearClaimed = false;
 
     this.defById = new Map();
@@ -51,27 +52,22 @@ export class QuestSystem {
       for (const obj of q.objectives) progress[obj.id] = 0;
       this.states.set(q.id, { status: 'available', progress });
     }
+    this.dailyCompletedCount = 0;
     this.dailyAllClearClaimed = false;
   }
 
   /**
-   * Step 14: Refreshes the 3 town daily quests whenever a new Day begins (sleep or natural rollover).
+   * Step 19: All quests (both 5 field expedition quests AND 3 village daily quests)
+   * refresh every new in-game Day so the entire open world is cleanly re-playable daily!
    */
   setDay(day, forceRefresh = false) {
     const targetDay = Math.max(1, Math.floor(day));
     if (!forceRefresh && targetDay === this.currentDay) return false;
 
-    // Remove previous day's daily quest states
-    for (const q of this.dailyDefs) {
-      if (this.trackedQuestId === q.id) this.trackedQuestId = null;
-      this.states.delete(q.id);
-    }
-
     this.currentDay = targetDay;
     this.dailyDefs = getDailyQuestsForDay(targetDay);
     this._rebuildDefIndex();
-    this._initDailyStatesForCurrentDay();
-    this._ensureTrackedQuest();
+    this._initDefaults();
     this._notifyChange();
     return true;
   }
@@ -82,12 +78,11 @@ export class QuestSystem {
     this._rebuildDefIndex();
     this._initDefaults();
 
-    if (saved?.quests) {
+    const sameDay = saved?.dailyDay === this.currentDay;
+    if (saved?.quests && sameDay) {
       for (const [qid, st] of Object.entries(saved.quests)) {
         if (!this.states.has(qid)) continue;
         const def = this.defById.get(qid);
-        // Only restore daily quest state if saved on the same Day
-        if (def.isDaily && saved.dailyDay !== this.currentDay) continue;
         const progress = {};
         for (const obj of def.objectives) {
           progress[obj.id] = Number(st.progress?.[obj.id] || 0);
@@ -99,20 +94,17 @@ export class QuestSystem {
       }
     }
 
-    this.dailyAllClearClaimed =
-      saved?.dailyDay === this.currentDay ? Boolean(saved?.dailyAllClearClaimed) : false;
+    this.dailyCompletedCount = sameDay ? Math.max(0, Math.floor(saved?.dailyCompletedCount || 0)) : 0;
+    this.dailyAllClearClaimed = sameDay ? Boolean(saved?.dailyAllClearClaimed) : false;
 
     this.trackedQuestId =
-      saved?.trackedQuestId && this.states.has(saved.trackedQuestId)
+      sameDay && saved?.trackedQuestId && this.states.has(saved.trackedQuestId)
         ? saved.trackedQuestId
         : null;
 
-    // Auto-reconcile bonfire & boss progress for active quests
+    // Auto-reconcile already-lit bonfires for active quests (bosses reset daily so do not auto-complete!)
     if (discoveredBonfires) {
       for (const bid of discoveredBonfires) this.onBonfireLit(bid, true);
-    }
-    if (defeatedBosses) {
-      for (const eid of defeatedBosses) this._syncBossCompletion(eid);
     }
     this._ensureTrackedQuest();
   }
@@ -126,6 +118,7 @@ export class QuestSystem {
       quests,
       trackedQuestId: this.trackedQuestId,
       dailyDay: this.currentDay,
+      dailyCompletedCount: this.dailyCompletedCount,
       dailyAllClearClaimed: this.dailyAllClearClaimed,
     };
   }
@@ -139,14 +132,11 @@ export class QuestSystem {
   }
 
   getDailySummary() {
-    let completed = 0;
-    for (const q of this.dailyDefs) {
-      if (this.states.get(q.id)?.status === 'completed') completed += 1;
-    }
     return {
       day: this.currentDay,
-      completed,
-      total: this.dailyDefs.length,
+      completed: Math.min(3, this.dailyCompletedCount),
+      total: 3,
+      totalCompletedToday: this.dailyCompletedCount,
       allClearClaimed: this.dailyAllClearClaimed,
     };
   }
@@ -184,7 +174,7 @@ export class QuestSystem {
     return false;
   }
 
-  acceptQuest(questId, discoveredBonfires = null, defeatedBosses = null) {
+  acceptQuest(questId, discoveredBonfires = null) {
     const def = this.defById.get(questId);
     const st = this.states.get(questId);
     if (!def || !st || st.status !== 'available') return false;
@@ -194,13 +184,6 @@ export class QuestSystem {
       st.progress[obj.id] = 0;
       if (obj.type === 'LIGHT_BONFIRE' && discoveredBonfires?.has(obj.bonfireId)) {
         st.progress[obj.id] = 1;
-      }
-      if (
-        obj.type === 'CLEAR_CLUSTER' &&
-        obj.targetEncounterId &&
-        defeatedBosses?.has(obj.targetEncounterId)
-      ) {
-        st.progress[obj.id] = obj.required || 1;
       }
     }
 
@@ -216,18 +199,16 @@ export class QuestSystem {
     if (!def || !st || st.status !== 'ready') return null;
 
     st.status = 'completed';
+    this.dailyCompletedCount += 1;
     if (this.trackedQuestId === questId) {
       this.trackedQuestId = null;
       this._ensureTrackedQuest();
     }
 
     let dailyAllClearBonus = null;
-    if (def.isDaily && !this.dailyAllClearClaimed) {
-      const summary = this.getDailySummary();
-      if (summary.completed >= summary.total) {
-        this.dailyAllClearClaimed = true;
-        dailyAllClearBonus = DAILY_ALL_CLEAR_REWARD;
-      }
+    if (!this.dailyAllClearClaimed && this.dailyCompletedCount >= 3) {
+      this.dailyAllClearClaimed = true;
+      dailyAllClearBonus = DAILY_ALL_CLEAR_REWARD;
     }
 
     this._notifyChange();

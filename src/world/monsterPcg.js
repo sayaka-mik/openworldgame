@@ -104,7 +104,7 @@ function buildChestForCluster(id, ecosystem, cx, cz, level, yaw) {
       z: chestZ,
       yaw: yaw + Math.PI,
       xpReward: 160 + level * 14,
-      drops: { raiderMark: 5, turbidCrystal: 3 },
+      drops: { raiderMark: 5, turbidCrystal: 3, enhanceStone: 5 },
       requiresEncounterClear: id,
     };
   }
@@ -116,7 +116,7 @@ function buildChestForCluster(id, ecosystem, cx, cz, level, yaw) {
       z: chestZ,
       yaw: yaw + Math.PI,
       xpReward: 135 + level * 12,
-      drops: { raiderMark: 4, turbidCrystal: 2 },
+      drops: { raiderMark: 4, turbidCrystal: 2, enhanceStone: 4 },
       requiresEncounterClear: id,
     };
   }
@@ -127,7 +127,7 @@ function buildChestForCluster(id, ecosystem, cx, cz, level, yaw) {
     z: chestZ,
     yaw: yaw + Math.PI,
     xpReward: 115 + level * 10,
-    drops: { turbidCrystal: 5 },
+    drops: { turbidCrystal: 5, enhanceStone: 3 },
     requiresEncounterClear: id,
   };
 }
@@ -152,16 +152,17 @@ export function generateFieldMonsterPacks(macro, terrain) {
   const b = macro.bounds;
   const packs = [];
 
-  // Total field monster budget so POI (16) + Field (~58~62) stays cleanly inside 65~80!
-  const MAX_FIELD_PACKS = 20;
-  const MAX_FIELD_MONSTERS = 62;
+  // Step 19: Expanded Ecological Spawn Zones (45~55 lightweight coordinate zones outside town!)
+  // Proximity Dynamic Spawner only materializes zones within 95u of player -> richer world at steady 60 FPS!
+  const MAX_FIELD_PACKS = 50;
+  const MAX_FIELD_MONSTERS = 180;
   let totalFieldMonsters = 0;
 
   const groundOpts = {
-    roadClearance: 12.5, // Road width ~7u -> center clearance >= 16u (>14u spec!)
-    bonfireClearance: 60,
-    poiClearance: 52,
-    maxSlopeDeg: 20,
+    roadClearance: 12.0,
+    bonfireClearance: 54,
+    poiClearance: 48,
+    maxSlopeDeg: 22,
   };
 
   const tryPlacePack = ({
@@ -244,7 +245,7 @@ export function generateFieldMonsterPacks(macro, terrain) {
       seedBias: 17,
       withChest: true,
       chestName: '연못 서쪽 들개 소굴 상자',
-      chestDrops: { turbidCrystal: 5 },
+      chestDrops: { turbidCrystal: 5, enhanceStone: 3 },
     },
     {
       id: 'cluster_east_hill_vanguard',
@@ -256,7 +257,7 @@ export function generateFieldMonsterPacks(macro, terrain) {
       seedBias: 31,
       withChest: true,
       chestName: '동부 언덕 약탈자 보급 상자',
-      chestDrops: { raiderMark: 5, turbidCrystal: 2 },
+      chestDrops: { raiderMark: 5, turbidCrystal: 2, enhanceStone: 4 },
     },
     {
       id: 'cluster_west_highland_ruin',
@@ -268,7 +269,7 @@ export function generateFieldMonsterPacks(macro, terrain) {
       seedBias: 47,
       withChest: true,
       chestName: '서부 고지대 유적 보물 상자',
-      chestDrops: { raiderMark: 6 },
+      chestDrops: { raiderMark: 6, enhanceStone: 5 },
     },
   ];
 
@@ -276,23 +277,26 @@ export function generateFieldMonsterPacks(macro, terrain) {
     tryPlacePack(pin);
   }
 
-  // 2. Deterministic Cell-Scanned Ecological Clusters across Eastern Plains
-  const cell = cfg.cellSize || 165;
-  const gx0 = Math.floor((b.minX + 48) / cell);
-  const gx1 = Math.floor((b.maxX - 48) / cell);
-  const gz0 = Math.floor((b.minZ + 48) / cell);
-  const gz1 = Math.floor((b.maxZ - 48) / cell);
+  // 2. Deterministic Cell-Scanned Ecological Spawn Zones across Eastern Plains (outside Central River Town!)
+  const cell = 112;
+  const gx0 = Math.floor((b.minX + 44) / cell);
+  const gx1 = Math.floor((b.maxX - 44) / cell);
+  const gz0 = Math.floor((b.minZ + 44) / cell);
+  const gz1 = Math.floor((b.maxZ - 44) / cell);
 
   const candidates = [];
   for (let gx = gx0; gx <= gx1; gx++) {
     for (let gz = gz0; gz <= gz1; gz++) {
       const presence = hash2D(gx, gz, seed + 13);
-      if (presence > (cfg.presenceChance ?? 0.56)) continue;
+      if (presence > 0.82) continue;
 
-      const jx = (hash2D(gx, gz, seed + 29) - 0.5) * (cfg.jitterRatio ?? 0.56) * cell;
-      const jz = (hash2D(gx, gz, seed + 47) - 0.5) * (cfg.jitterRatio ?? 0.56) * cell;
+      const jx = (hash2D(gx, gz, seed + 29) - 0.5) * 0.62 * cell;
+      const jz = (hash2D(gx, gz, seed + 47) - 0.5) * 0.62 * cell;
       const cx = (gx + 0.5) * cell + jx;
       const cz = (gz + 0.5) * cell + jz;
+
+      // Strictly outside Central River Town village sanctuary (z=320~400, x=-42~42)
+      if (Math.hypot(cx - 0, cz - 355) < 88) continue;
 
       const chk = terrain.isValidMonsterGround(cx, cz, groundOpts);
       if (!chk.valid) continue;
@@ -309,7 +313,7 @@ export function generateFieldMonsterPacks(macro, terrain) {
 
   let seq = 0;
   let extraChestCount = 0;
-  const MAX_EXTRA_CHESTS = 4; // 3 pinned chests + 4 tactical/ruin chests = 7 total (spec: 6~8)
+  const MAX_EXTRA_CHESTS = 6; // 3 pinned chests + 6 tactical/ruin chests = 9 total daily re-farmable cluster chests!
   const ecoCounts = {
     waterside: 0,
     plains_forest: 1, // pinned cluster_pond_west_hounds
@@ -317,20 +321,20 @@ export function generateFieldMonsterPacks(macro, terrain) {
     ancient_ruins: 1, // pinned cluster_west_highland_ruin
   };
   const ECO_CAPS = {
-    waterside: 5,
-    plains_forest: 6,
-    hill_chokepoint: 5,
-    ancient_ruins: 4,
+    waterside: 13,
+    plains_forest: 15,
+    hill_chokepoint: 13,
+    ancient_ruins: 9,
   };
 
   for (const cand of candidates) {
     if (packs.length >= MAX_FIELD_PACKS || totalFieldMonsters >= MAX_FIELD_MONSTERS - 2) break;
-    if ((ecoCounts[cand.ecosystem] || 0) >= (ECO_CAPS[cand.ecosystem] ?? 5)) continue;
+    if ((ecoCounts[cand.ecosystem] || 0) >= (ECO_CAPS[cand.ecosystem] ?? 12)) continue;
 
-    // Enforce comfortable spacing between clusters
+    // Enforce comfortable spacing between spawn zones (78u)
     let tooClose = false;
     for (let i = 0; i < packs.length; i++) {
-      if (Math.hypot(cand.cx - packs[i].centerX, cand.cz - packs[i].centerZ) < (cfg.minPackSpacing ?? 118)) {
+      if (Math.hypot(cand.cx - packs[i].centerX, cand.cz - packs[i].centerZ) < 78) {
         tooClose = true;
         break;
       }
