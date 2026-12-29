@@ -46,6 +46,7 @@ export class Player {
     this.staminaDelayTimer = 0;
     this.hurtIFrameTimer = 0;
     this.hitFlashTimer = 0;
+    this.lastDamageTaken = 0;
     this.dead = false;
 
     // Dodge roll state
@@ -363,6 +364,7 @@ export class Player {
 
     const drMult = this.skillSystem ? this.skillSystem.getIncomingDamageMultiplier() : 1.0;
     const finalDmg = Math.max(1, Math.round(rawAmount * drMult));
+    this.lastDamageTaken = finalDmg;
 
     this.hp = Math.max(0, Math.round(this.hp - finalDmg));
     this.hurtIFrameTimer = PLAYER_CONFIG.HURT_IFRAMES;
@@ -696,7 +698,7 @@ export class Player {
       this._hitPosTmp.set(enemy.position.x, enemy.position.y + enemy.hitHeight, enemy.position.z);
       this.vfx.spawnHitBurst(this._hitPosTmp, sparkColor, 11, 6.8);
 
-      if (onEnemyHit) onEnemyHit(enemy, killed, 'normal');
+      if (onEnemyHit) onEnemyHit(enemy, killed, 'normal', finalDamage);
     }
   }
 }

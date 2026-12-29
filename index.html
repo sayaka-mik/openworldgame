@@ -23,9 +23,29 @@
   <div id="game-root">
     <canvas id="game-canvas"></canvas>
 
+    <!-- World-Projected Layer: Overhead Player HP/ST & Floating Combat Numbers -->
+    <div id="floating-text-layer"></div>
+    <div class="player-overhead-hud" id="player-overhead-hud">
+      <div class="overhead-buffs" id="hud-buffs"></div>
+      <div class="overhead-bars">
+        <div class="oh-hp-row">
+          <div class="oh-track oh-hp-track">
+            <div class="oh-fill oh-hp-fill" id="hud-hp-fill"></div>
+          </div>
+          <span class="oh-hp-text" id="hud-hp-text">100 / 100</span>
+        </div>
+        <div class="oh-st-row">
+          <div class="oh-track oh-st-track">
+            <div class="oh-fill oh-st-fill" id="hud-st-fill"></div>
+          </div>
+          <span class="oh-st-text" id="hud-st-text">100</span>
+        </div>
+      </div>
+    </div>
+
     <!-- HUD Layer -->
     <div id="hud">
-      <!-- Top Left: Player Status & Farming Summary -->
+      <!-- Top Left: Compact Adventurer Summary (HP/ST moved above character head) -->
       <div class="hud-panel player-status">
         <div class="status-header">
           <div class="level-group">
@@ -42,24 +62,6 @@
           <span id="hud-lv-xp-text">다음 레벨 0 / 180</span>
           <span id="hud-atk-text">ATK 20</span>
         </div>
-
-        <div class="bar-row">
-          <span class="bar-label">HP</span>
-          <div class="bar-track hp-track">
-            <div class="bar-fill hp-fill" id="hud-hp-fill"></div>
-          </div>
-          <span class="bar-value" id="hud-hp-text">100 / 100</span>
-        </div>
-
-        <div class="bar-row">
-          <span class="bar-label">ST</span>
-          <div class="bar-track st-track">
-            <div class="bar-fill st-fill" id="hud-st-fill"></div>
-          </div>
-          <span class="bar-value" id="hud-st-text">100 / 100</span>
-        </div>
-
-        <div class="buff-strip" id="hud-buffs"></div>
 
         <div class="mat-strip" id="hud-mats">
           <span>결정 <strong id="hud-mat-crystal">0</strong></span>
@@ -133,12 +135,49 @@
             <span class="util-label">음악</span>
           </button>
 
+          <button class="util-btn compact-util" id="btn-camera-settings" type="button" title="시점 조작 설정 (데스크톱 마우스 / 모바일 터치 반전)">
+            <svg class="util-svg" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 8.5A3.5 3.5 0 1 0 15.5 12 3.5 3.5 0 0 0 12 8.5zm8.9 3.5a7.4 7.4 0 0 0-.1-1.2l2-1.5-2-3.4-2.4 1a7.4 7.4 0 0 0-2-.9L16 3.5h-4l-.4 2.5a7.4 7.4 0 0 0-2 .9l-2.4-1-2 3.4 2 1.5a7.4 7.4 0 0 0 0 2.4l-2 1.5 2 3.4 2.4-1a7.4 7.4 0 0 0 2 .9l.4 2.5h4l.4-2.5a7.4 7.4 0 0 0 2-.9l2.4 1 2-3.4-2-1.5c.1-.4.1-.8.1-1.2z" />
+            </svg>
+            <span class="util-label">시점</span>
+          </button>
+
           <button class="util-btn compact-util" id="btn-touch-toggle" type="button" title="모바일 터치 조작패드 토글">
             <svg class="util-svg" viewBox="0 0 24 24" aria-hidden="true">
               <path d="M6 7h12a4 4 0 0 1 4 4v3a4 4 0 0 1-4 4h-1.8l-2-2H9.8l-2 2H6a4 4 0 0 1-4-4v-3a4 4 0 0 1 4-4zm2 3v2H6v2h2v2h2v-2h2v-2h-2v-2H8zm7.5 1a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4zm2.5 2.4a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4z" />
             </svg>
             <span class="util-label">패드</span>
           </button>
+        </div>
+
+        <!-- Camera Axis Invert Popover (Distinct Desktop Mouse vs Mobile Touch) -->
+        <div class="hud-panel camera-settings-popover hidden" id="camera-settings-popover">
+          <div class="cam-pop-head">
+            <span>시점 조작 방향 설정</span>
+            <button class="cam-pop-close" id="cam-pop-close" type="button">✕</button>
+          </div>
+          <div class="cam-pop-group">
+            <div class="cam-pop-group-title">데스크톱 마우스 (PC)</div>
+            <label class="cam-toggle-row">
+              <span>마우스 좌우 반전 (X)</span>
+              <input type="checkbox" id="opt-mouse-inv-x" />
+            </label>
+            <label class="cam-toggle-row">
+              <span>마우스 상하 반전 (Y)</span>
+              <input type="checkbox" id="opt-mouse-inv-y" />
+            </label>
+          </div>
+          <div class="cam-pop-group">
+            <div class="cam-pop-group-title">모바일 터치 드래그</div>
+            <label class="cam-toggle-row">
+              <span>터치 좌우 반전 (X)</span>
+              <input type="checkbox" id="opt-touch-inv-x" />
+            </label>
+            <label class="cam-toggle-row">
+              <span>터치 상하 반전 (Y)</span>
+              <input type="checkbox" id="opt-touch-inv-y" />
+            </label>
+          </div>
         </div>
 
         <div class="hud-panel desktop-legend-chip">

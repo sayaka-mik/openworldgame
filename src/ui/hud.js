@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { PLAYER_CONFIG, PROGRESSION_CONFIG, SKILL_ENERGY_CONFIG } from '../config/constants.js';
 import { SKILL_META } from '../gameplay/stats.js';
 
@@ -23,6 +24,8 @@ export class HUD {
     this.stFill = document.getElementById('hud-st-fill');
     this.stText = document.getElementById('hud-st-text');
     this.buffsEl = document.getElementById('hud-buffs');
+    this.overheadHud = document.getElementById('player-overhead-hud');
+    this._overheadProjTmp = new THREE.Vector3();
 
     this.matCrystal = document.getElementById('hud-mat-crystal');
     this.matMark = document.getElementById('hud-mat-mark');
@@ -119,6 +122,34 @@ export class HUD {
       this.currentZoneId = zoneInfo.zone.id;
       this.showZoneBanner(zoneInfo.region.name, zoneInfo.zone.name);
     }
+  }
+
+  updateOverheadPosition(player, camera, renderOrigin, hide = false) {
+    if (!this.overheadHud) return;
+    if (hide || player.dead) {
+      this.overheadHud.style.opacity = '0';
+      return;
+    }
+
+    const ox = renderOrigin ? renderOrigin.x : 0;
+    const oz = renderOrigin ? renderOrigin.z : 0;
+    // Anchor cleanly right above the character's hood (~2.32u above feet)
+    this._overheadProjTmp.set(
+      player.position.x - ox,
+      player.position.y + 2.34,
+      player.position.z - oz
+    );
+    this._overheadProjTmp.project(camera);
+
+    if (this._overheadProjTmp.z > 1 || this._overheadProjTmp.z < -1) {
+      this.overheadHud.style.opacity = '0';
+      return;
+    }
+
+    const sx = (this._overheadProjTmp.x * 0.5 + 0.5) * window.innerWidth;
+    const sy = (-this._overheadProjTmp.y * 0.5 + 0.5) * window.innerHeight;
+    this.overheadHud.style.opacity = '1';
+    this.overheadHud.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
   }
 
   updatePlayer(player, stats, skillSystem, dt = 0.016, mobileControls = null) {

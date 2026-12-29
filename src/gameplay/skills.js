@@ -17,6 +17,7 @@ export class SkillSystem {
     this.vfx = deps.vfx;
     this.cameraController = deps.cameraController;
     this.audio = deps.audio || null;
+    this.onPlayerHeal = deps.onPlayerHeal || null;
 
     this.energy = 0;
     this.cooldowns = {
@@ -216,7 +217,7 @@ export class SkillSystem {
           12,
           7.4
         );
-        if (onEnemyHit) onEnemyHit(enemy, killed, 'skill');
+        if (onEnemyHit) onEnemyHit(enemy, killed, 'skill', dmg);
       }
     }
 
@@ -341,7 +342,7 @@ export class SkillSystem {
           12,
           8.0
         );
-        if (onEnemyHit) onEnemyHit(enemy, killed, 'ultimate');
+        if (onEnemyHit) onEnemyHit(enemy, killed, 'ultimate', dmg);
       }
     }
 
@@ -503,6 +504,7 @@ export class SkillSystem {
         const perSecPct = (0.05 + (lv - 1) * 0.0035) * this.waterHealMult;
         const tickHeal = Math.max(1, Math.round(this.stats.maxHp * perSecPct));
         player.hp = Math.min(this.stats.maxHp, player.hp + tickHeal);
+        if (this.onPlayerHeal) this.onPlayerHeal(tickHeal, player.position);
         this.vfx.spawnHealBurst(player.position, 0x6cd8f0, 0xd8f8ff, 5);
       }
     }
@@ -589,7 +591,7 @@ export class SkillSystem {
         const killed = p.target.takeDamage(dmg, p.mesh.position, 2.5);
         if (this.audio) this.audio.playHit(false);
         this.vfx.spawnHitBurst(goal, 0x9cf0ff, 8, 5.5);
-        if (onEnemyHit) onEnemyHit(p.target, killed, 'construct');
+        if (onEnemyHit) onEnemyHit(p.target, killed, 'construct', dmg);
         this.scene.remove(p.mesh);
         p.mesh.geometry.dispose();
         p.mesh.material.dispose();
@@ -622,7 +624,7 @@ export class SkillSystem {
           if (!killed && a.applyStun && !enemy.isBoss) {
             enemy.applyStun(1.5);
           }
-          if (onEnemyHit) onEnemyHit(enemy, killed, 'ultimate');
+          if (onEnemyHit) onEnemyHit(enemy, killed, 'ultimate', a.damage);
         }
       }
     }

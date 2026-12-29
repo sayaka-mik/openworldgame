@@ -21,6 +21,7 @@ import { RaiderEnemy } from './gameplay/enemies/raider.js';
 import { ShamanEnemy } from './gameplay/enemies/shaman.js';
 import { BossWardenEnemy } from './gameplay/enemies/bossWarden.js';
 import { HUD } from './ui/hud.js';
+import { FloatingTextManager } from './ui/floatingNumbers.js';
 import { MobileControls } from './ui/mobileControls.js';
 import { StatModal } from './ui/statModal.js';
 import { WorldMapModal } from './ui/worldMapModal.js';
@@ -76,7 +77,9 @@ class GameApp {
     this.propFactory = new PropFactory();
     this.vfx = new VFXManager(this.worldRoot, this.terrain);
     this.cameraController = new AdventureCamera(this.camera, this.canvas, this.terrain);
+    this.cameraController.applyInvertSettings(saved?.cameraSettings);
     this.audio = new AudioManager();
+    this.floatingText = new FloatingTextManager();
 
     this.interactables = new InteractableManager(this.worldRoot, this.terrain);
     const defaultBonfires = (this.macro.pois || [])
@@ -94,6 +97,11 @@ class GameApp {
       vfx: this.vfx,
       cameraController: this.cameraController,
       audio: this.audio,
+      onPlayerHeal: (amount, pos) => {
+        if (this.floatingText && amount > 0) {
+          this.floatingText.spawn(pos.x, pos.y + 2.15, pos.z, `+${amount}`, 'heal');
+        }
+      },
     });
 
     this.enemies = [];
@@ -252,12 +260,30 @@ class GameApp {
         this.mobileControls.syncBgmMuted(muted);
         this.hud.showToast(muted ? 'BGM 음소거' : 'BGM 재생 재개');
       },
+      onCameraInvertChange: (key, enabled) => {
+        this.cameraController[key] = enabled;
+        this._persistState();
+        const labels = {
+          mouseInvertX: '데스크톱 마우스 좌우 반전',
+          mouseInvertY: '데스크톱 마우스 상하 반전',
+          touchInvertX: '모바일 터치 좌우 반전',
+          touchInvertY: '모바일 터치 상하 반전',
+        };
+        this.hud.showToast(`${labels[key] || key}: ${enabled ? '켜짐' : '꺼짐'}`);
+      },
+      onCameraPopoverToggle: (opened) => {
+        if (opened) this.cameraController.unlockPointer();
+      },
       onToast: (msg, kind) => this.hud.showToast(msg, kind),
     });
 
+    this.mobileControls.syncCameraInvertSettings(this.cameraController.getInvertSettings());
     this.cameraController.setTouchMode(this.mobileControls.touchMode);
     this.cameraController.onLockChange = (locked) => {
-      if (locked) this.audio.unlockAndStart();
+      if (locked) {
+        this.audio.unlockAndStart();
+        if (this.mobileControls) this.mobileControls.closeCameraPopover();
+      }
       this.hud.setPointerLocked(locked, this._isAnyModalOpen(), this.mobileControls.touchMode);
     };
     this.hud.setPointerLocked(false, false, this.mobileControls.touchMode);
@@ -283,6 +309,7 @@ class GameApp {
     const open = this._isAnyModalOpen();
     if (open && this.mobileControls) {
       this.mobileControls.resetTransient();
+      this.mobileControls.closeCameraPopover();
     }
     this.cameraController.setModalOpen(open);
     this.hud.setPointerLocked(
@@ -475,6 +502,7 @@ class GameApp {
       }
 
       if (e.code === 'Escape') {
+        if (this.mobileControls) this.mobileControls.closeCameraPopover();
         if (this.statModal.isOpen) this.statModal.close();
         if (this.worldMapModal.isOpen) this.worldMapModal.close();
         return;
@@ -546,8 +574,10 @@ class GameApp {
 
   _castSkillByKey(skillKey) {
     if (skillKey === 'flash') {
-      const res = this.skillSystem.castFlashSever(this.player, this.enemies, (enemy, killed, src) =>
-        this._onEnemyHit(enemy, killed, src)
+      const res = this.skillSystem.castFlashSever(
+        this.player,
+        this.enemies,
+        (enemy, killed, src, dmg) => this._onEnemyHit(enemy, killed, src, dmg)
       );
       if (res.ok && res.lv >= 4) {
         this.hud.showToast('섬광 재단 · 검인형 소환!', 'dodge');
@@ -558,6 +588,15 @@ class GameApp {
     if (skillKey === 'water') {
       const res = this.skillSystem.castClearWater(this.player);
       if (res.ok) {
+        if (this.floatingText && res.instantHeal > 0) {
+          this.floatingText.spawn(
+            this.player.position.x,
+            this.player.position.y + 2.2,
+            this.player.position.z,
+            `+${res.instantHeal}`,
+            'heal'
+          );
+        }
         const extra = res.empowered ? ' (저체력 1.4x 강화!)' : '';
         this.hud.showToast(`청수의 막간 +${res.instantHeal} HP${extra}`);
       }
@@ -576,7 +615,7 @@ class GameApp {
       const res = this.skillSystem.castFaultlineJudgment(
         this.player,
         this.enemies,
-        (enemy, killed, src) => this._onEnemyHit(enemy, killed, src)
+        (enemy, killed, src, dmg) => this._onEnemyHit(enemy, killed, src, dmg)
       );
       if (res.ok) {
         this.hud.showToast('궁극기: 단층의 심판!', 'xp');
@@ -760,11 +799,34 @@ class GameApp {
   _persistState() {
     this.saveSystem.save({
       stats: this.stats.serialize(),
+      cameraSettings: this.cameraController.getInvertSettings(),
       ...this.interactables.serializeState(),
     });
   }
 
-  _onEnemyHit(enemy, killed) {
+  _onEnemyHit(enemy, killed, src = 'normal', damage = 0) {
+    if (this.floatingText && damage > 0) {
+      let kind = 'normal';
+      let label = String(damage);
+      if (src === 'ultimate') {
+        kind = 'ultimate';
+        label = `${damage}!`;
+      } else if (src === 'skill' || src === 'construct') {
+        kind = 'skill';
+      } else if (this.skillSystem.isCrimsonActive()) {
+        kind = 'crimson';
+      } else if (this.skillSystem.isEnchanted()) {
+        kind = 'enchant';
+      }
+      this.floatingText.spawn(
+        enemy.position.x,
+        enemy.position.y + enemy.hitHeight + 0.68,
+        enemy.position.z,
+        label,
+        kind
+      );
+    }
+
     if (!killed) return;
     this.audio.playKill(enemy.isBoss);
     this.stats.recordKill();
@@ -800,11 +862,38 @@ class GameApp {
   _onPlayerHitResult(result) {
     if (result === 'dodged') {
       this.audio.playPerfectDodge();
+      if (this.floatingText) {
+        this.floatingText.spawn(
+          this.player.position.x,
+          this.player.position.y + 2.25,
+          this.player.position.z,
+          'DODGE!',
+          'dodge'
+        );
+      }
       this.hud.showToast('완벽 회피!', 'dodge');
     } else if (result === 'hit') {
       this.audio.playPlayerHurt();
+      if (this.floatingText && this.player.lastDamageTaken > 0) {
+        this.floatingText.spawn(
+          this.player.position.x,
+          this.player.position.y + 2.15,
+          this.player.position.z,
+          `-${this.player.lastDamageTaken}`,
+          'player_hurt'
+        );
+      }
     } else if (result === 'killed') {
       this.audio.playPlayerHurt();
+      if (this.floatingText && this.player.lastDamageTaken > 0) {
+        this.floatingText.spawn(
+          this.player.position.x,
+          this.player.position.y + 2.15,
+          this.player.position.z,
+          `-${this.player.lastDamageTaken}`,
+          'player_hurt'
+        );
+      }
       this.deathRespawnTimer = 2.4;
       this.hud.setDeathVisible(true);
     }
@@ -833,11 +922,15 @@ class GameApp {
         }
       } else {
         if (this.mobileControls) this.mobileControls.update(dt);
-        this.player.update(dt, this.input, this.enemies, (enemy, killed, src) =>
-          this._onEnemyHit(enemy, killed, src)
+        this.player.update(dt, this.input, this.enemies, (enemy, killed, src, dmg) =>
+          this._onEnemyHit(enemy, killed, src, dmg)
         );
-        this.skillSystem.update(dt, this.elapsedTime, this.player, this.enemies, (enemy, killed, src) =>
-          this._onEnemyHit(enemy, killed, src)
+        this.skillSystem.update(
+          dt,
+          this.elapsedTime,
+          this.player,
+          this.enemies,
+          (enemy, killed, src, dmg) => this._onEnemyHit(enemy, killed, src, dmg)
         );
         for (const enemy of this.enemies) {
           enemy.update(dt, this.player, (res) => this._onPlayerHitResult(res));
@@ -884,8 +977,10 @@ class GameApp {
       this.camera.position.z
     );
 
-    // Throttled HUD & Debug Overlay updates (zero 60 FPS DOM thrashing)
+    // Throttled HUD, World-Projected Overhead HP/ST & Floating Combat Numbers
     this.hud.updatePlayer(this.player, this.stats, this.skillSystem, dt, this.mobileControls);
+    this.hud.updateOverheadPosition(this.player, this.camera, this.renderOrigin, this._isAnyModalOpen());
+    this.floatingText.update(dt, this.camera, this.renderOrigin);
     this.hud.updateZone(zoneInfo, dt);
     this.hud.updateCompass(
       this.cameraController.getForwardXZ(),

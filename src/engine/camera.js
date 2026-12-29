@@ -25,6 +25,12 @@ export class AdventureCamera {
     this.shakeTrauma = 0;
     this.shakePhase = 0;
 
+    // Distinct Desktop Mouse vs Mobile Touch axis inversion settings
+    this.mouseInvertX = false;
+    this.mouseInvertY = false;
+    this.touchInvertX = false;
+    this.touchInvertY = false;
+
     // Multi-touch look & pinch-zoom tracking on canvas
     this.activePointers = new Map();
     this.lastPinchDist = null;
@@ -57,8 +63,10 @@ export class AdventureCamera {
 
     document.addEventListener('mousemove', (e) => {
       if (!this.isLocked || this.modalOpen) return;
-      this.yaw -= e.movementX * this.sensitivity;
-      this.pitch += e.movementY * this.sensitivity;
+      const sx = this.mouseInvertX ? 1 : -1;
+      const sy = this.mouseInvertY ? -1 : 1;
+      this.yaw += e.movementX * this.sensitivity * sx;
+      this.pitch += e.movementY * this.sensitivity * sy;
       this.pitch = Math.max(-0.18, Math.min(1.18, this.pitch));
     });
 
@@ -68,7 +76,11 @@ export class AdventureCamera {
       if (e.pointerType === 'mouse' && !this.touchMode) return;
       if (e.pointerType === 'mouse' && e.button !== 0) return;
 
-      this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      this.activePointers.set(e.pointerId, {
+        x: e.clientX,
+        y: e.clientY,
+        pointerType: e.pointerType || 'touch',
+      });
       if (this.domElement.setPointerCapture) {
         try {
           this.domElement.setPointerCapture(e.pointerId);
@@ -92,8 +104,14 @@ export class AdventureCamera {
       prev.y = e.clientY;
 
       if (this.activePointers.size === 1) {
-        this.yaw -= dx * this.touchSensitivity;
-        this.pitch += dy * this.touchSensitivity * 0.85;
+        // Strictly distinguish Desktop Mouse drag vs Mobile Touch drag inversion!
+        const isMouse = prev.pointerType === 'mouse';
+        const invX = isMouse ? this.mouseInvertX : this.touchInvertX;
+        const invY = isMouse ? this.mouseInvertY : this.touchInvertY;
+        const sx = invX ? 1 : -1;
+        const sy = invY ? -1 : 1;
+        this.yaw += dx * this.touchSensitivity * sx;
+        this.pitch += dy * this.touchSensitivity * 0.85 * sy;
         this.pitch = Math.max(-0.18, Math.min(1.18, this.pitch));
       } else if (this.activePointers.size === 2) {
         const dist = this._getPinchDistance();
@@ -136,6 +154,23 @@ export class AdventureCamera {
     if (this.touchMode) {
       this.unlockPointer();
     }
+  }
+
+  getInvertSettings() {
+    return {
+      mouseInvertX: this.mouseInvertX,
+      mouseInvertY: this.mouseInvertY,
+      touchInvertX: this.touchInvertX,
+      touchInvertY: this.touchInvertY,
+    };
+  }
+
+  applyInvertSettings(cfg) {
+    if (!cfg) return;
+    if (typeof cfg.mouseInvertX === 'boolean') this.mouseInvertX = cfg.mouseInvertX;
+    if (typeof cfg.mouseInvertY === 'boolean') this.mouseInvertY = cfg.mouseInvertY;
+    if (typeof cfg.touchInvertX === 'boolean') this.touchInvertX = cfg.touchInvertX;
+    if (typeof cfg.touchInvertY === 'boolean') this.touchInvertY = cfg.touchInvertY;
   }
 
   zoomBy(delta) {

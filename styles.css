@@ -59,6 +59,248 @@ body.touch-mode #game-canvas {
   z-index: 10;
 }
 
+/* =========================================================
+   WORLD-PROJECTED OVERHEAD PLAYER HP/ST & FLOATING DAMAGE
+   ========================================================= */
+#floating-text-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9;
+  overflow: hidden;
+}
+
+.dmg-num {
+  position: absolute;
+  left: 0;
+  top: 0;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  will-change: transform, opacity;
+  text-shadow:
+    0 2px 6px rgba(0, 0, 0, 0.85),
+    0 0 2px rgba(0, 0, 0, 0.95),
+    1px 1px 0 rgba(10, 14, 18, 0.9),
+    -1px -1px 0 rgba(10, 14, 18, 0.9);
+  letter-spacing: -0.02em;
+}
+
+.dmg-normal {
+  font-size: 20px;
+  color: #f6f9fb;
+}
+
+.dmg-enchant {
+  font-size: 22px;
+  color: #9ff2ff;
+  text-shadow: 0 0 10px rgba(105, 224, 248, 0.72), 0 2px 5px rgba(0, 0, 0, 0.9);
+}
+
+.dmg-crimson {
+  font-size: 23px;
+  color: #ff8e8e;
+  text-shadow: 0 0 10px rgba(255, 86, 86, 0.75), 0 2px 5px rgba(0, 0, 0, 0.9);
+}
+
+.dmg-skill {
+  font-size: 25px;
+  color: #7eeeff;
+  text-shadow: 0 0 14px rgba(110, 228, 255, 0.8), 0 2px 6px rgba(0, 0, 0, 0.92);
+}
+
+.dmg-ultimate {
+  font-size: 32px;
+  color: #ffe285;
+  text-shadow: 0 0 18px rgba(255, 200, 74, 0.9), 0 3px 8px rgba(0, 0, 0, 0.95);
+}
+
+.dmg-player_hurt {
+  font-size: 21px;
+  color: #ff6259;
+  text-shadow: 0 0 10px rgba(220, 40, 40, 0.75), 0 2px 5px rgba(0, 0, 0, 0.92);
+}
+
+.dmg-heal {
+  font-size: 20px;
+  color: #7ef2ad;
+  text-shadow: 0 0 10px rgba(82, 224, 146, 0.65), 0 2px 5px rgba(0, 0, 0, 0.88);
+}
+
+.dmg-dodge {
+  font-size: 16px;
+  letter-spacing: 0.08em;
+  color: #b5f6ff;
+  text-shadow: 0 0 12px rgba(130, 232, 252, 0.82), 0 2px 5px rgba(0, 0, 0, 0.9);
+}
+
+/* Character Overhead HP / Stamina / Buff HUD */
+.player-overhead-hud {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 8;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  will-change: transform, opacity;
+  transition: opacity 0.14s ease;
+}
+
+.overhead-buffs {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 3px;
+  max-width: 170px;
+}
+
+.overhead-buffs .buff-chip {
+  font-size: 9px;
+  padding: 1px 5px;
+  background: rgba(12, 18, 26, 0.82);
+}
+
+.overhead-bars {
+  width: 118px;
+  padding: 4px 6px;
+  border-radius: 7px;
+  background: rgba(12, 18, 26, 0.72);
+  border: 1px solid rgba(206, 224, 238, 0.24);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.34);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.oh-hp-row,
+.oh-st-row {
+  position: relative;
+  width: 100%;
+  display: flex;
+  align-items: center;
+}
+
+.oh-track {
+  width: 100%;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+
+.oh-hp-track {
+  height: 9px;
+}
+
+.oh-st-track {
+  height: 5px;
+}
+
+.oh-fill {
+  height: 100%;
+  width: 100%;
+  border-radius: 4px;
+  transition: width 0.08s linear;
+}
+
+.oh-hp-fill {
+  background: linear-gradient(90deg, #b53d3d, #e06363);
+  box-shadow: 0 0 6px rgba(215, 82, 82, 0.55);
+}
+
+.oh-st-fill {
+  background: linear-gradient(90deg, #4b9460, #80d494);
+}
+
+.oh-hp-text {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 8.5px;
+  font-weight: 800;
+  color: #ffffff;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95);
+}
+
+.oh-st-text {
+  display: none;
+}
+
+/* Camera Axis Invert Popover */
+.camera-settings-popover {
+  width: 224px;
+  padding: 10px 12px;
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.cam-pop-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--accent);
+  padding-bottom: 5px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.cam-pop-close {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 2px 5px;
+}
+
+.cam-pop-close:hover {
+  color: #ffffff;
+}
+
+.cam-pop-group {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.cam-pop-group-title {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: var(--ult-gold);
+  letter-spacing: 0.03em;
+}
+
+.cam-toggle-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11.5px;
+  color: #dfe9ef;
+  cursor: pointer;
+  padding: 3px 4px;
+  border-radius: 6px;
+}
+
+.cam-toggle-row:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.cam-toggle-row input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: #79cde0;
+  cursor: pointer;
+}
+
 .hud-panel {
   background: rgba(13, 20, 28, 0.8);
   border: 1px solid var(--border-subtle);
@@ -68,13 +310,13 @@ body.touch-mode #game-canvas {
   -webkit-backdrop-filter: blur(8px);
 }
 
-/* Top-Left Player Status */
+/* Top-Left Compact Adventurer Summary (HP/ST live above character head) */
 .player-status {
   position: absolute;
   top: calc(14px + env(safe-area-inset-top, 0px));
   left: calc(14px + env(safe-area-inset-left, 0px));
-  width: 286px;
-  padding: 10px 13px;
+  width: 248px;
+  padding: 9px 12px;
 }
 
 .status-header {
@@ -1842,8 +2084,8 @@ body.touch-mode .mobile-controls-layer {
 @media (max-width: 580px) {
   .player-status {
     left: calc(10px + env(safe-area-inset-left, 0px));
-    width: calc(100vw - 150px);
-    max-width: 222px;
+    width: calc(100vw - 188px);
+    max-width: 212px;
   }
 
   .top-right-dock {
@@ -1853,7 +2095,7 @@ body.touch-mode .mobile-controls-layer {
 
   .quick-toolbar {
     display: grid;
-    grid-template-columns: repeat(3, auto);
+    grid-template-columns: repeat(4, auto);
     gap: 4px;
   }
 
@@ -1862,7 +2104,7 @@ body.touch-mode .mobile-controls-layer {
   }
 
   .top-center {
-    top: calc(146px + env(safe-area-inset-top, 0px));
+    top: calc(114px + env(safe-area-inset-top, 0px));
     width: min(300px, 86vw);
   }
 

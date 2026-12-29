@@ -49,6 +49,13 @@ export class MobileControls {
     this.zoomOutBtn = document.getElementById('btn-zoom-out');
     this.fullscreenBtn = document.getElementById('btn-fullscreen');
     this.bgmBtn = document.getElementById('btn-bgm');
+    this.camSettingsBtn = document.getElementById('btn-camera-settings');
+    this.camPopover = document.getElementById('camera-settings-popover');
+    this.camPopCloseBtn = document.getElementById('cam-pop-close');
+    this.optMouseInvX = document.getElementById('opt-mouse-inv-x');
+    this.optMouseInvY = document.getElementById('opt-mouse-inv-y');
+    this.optTouchInvX = document.getElementById('opt-touch-inv-x');
+    this.optTouchInvY = document.getElementById('opt-touch-inv-y');
     this.touchToggleBtn = document.getElementById('btn-touch-toggle');
 
     // Mobile arc skill buttons keyed by hotkey [1, 2, E, Q]
@@ -281,7 +288,51 @@ export class MobileControls {
     bindClick(this.zoomOutBtn, () => this.callbacks.onZoom && this.callbacks.onZoom(1.4));
     bindClick(this.fullscreenBtn, () => this.toggleFullscreen());
     bindClick(this.bgmBtn, () => this.callbacks.onToggleBgm && this.callbacks.onToggleBgm());
+    bindClick(this.camSettingsBtn, () => this.toggleCameraPopover());
+    bindClick(this.camPopCloseBtn, () => this.closeCameraPopover());
     bindClick(this.touchToggleBtn, () => this.setTouchMode(!this.touchMode, true));
+
+    if (this.camPopover) {
+      this.camPopover.addEventListener('pointerdown', (e) => e.stopPropagation());
+      this.camPopover.addEventListener('mousedown', (e) => e.stopPropagation());
+    }
+
+    const bindInvert = (checkbox, key) => {
+      if (!checkbox) return;
+      checkbox.addEventListener('change', () => {
+        if (this.callbacks.onCameraInvertChange) {
+          this.callbacks.onCameraInvertChange(key, checkbox.checked);
+        }
+      });
+    };
+    bindInvert(this.optMouseInvX, 'mouseInvertX');
+    bindInvert(this.optMouseInvY, 'mouseInvertY');
+    bindInvert(this.optTouchInvX, 'touchInvertX');
+    bindInvert(this.optTouchInvY, 'touchInvertY');
+  }
+
+  syncCameraInvertSettings(cfg) {
+    if (!cfg) return;
+    if (this.optMouseInvX) this.optMouseInvX.checked = Boolean(cfg.mouseInvertX);
+    if (this.optMouseInvY) this.optMouseInvY.checked = Boolean(cfg.mouseInvertY);
+    if (this.optTouchInvX) this.optTouchInvX.checked = Boolean(cfg.touchInvertX);
+    if (this.optTouchInvY) this.optTouchInvY.checked = Boolean(cfg.touchInvertY);
+  }
+
+  toggleCameraPopover() {
+    if (!this.camPopover) return;
+    const willOpen = this.camPopover.classList.contains('hidden');
+    this.camPopover.classList.toggle('hidden', !willOpen);
+    if (this.camSettingsBtn) this.camSettingsBtn.classList.toggle('active', willOpen);
+    if (willOpen && this.callbacks.onCameraPopoverToggle) {
+      this.callbacks.onCameraPopoverToggle(true);
+    }
+  }
+
+  closeCameraPopover() {
+    if (!this.camPopover) return;
+    this.camPopover.classList.add('hidden');
+    if (this.camSettingsBtn) this.camSettingsBtn.classList.remove('active');
   }
 
   _bindFullscreenSync() {
