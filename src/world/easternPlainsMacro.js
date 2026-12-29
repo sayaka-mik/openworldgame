@@ -1,11 +1,15 @@
 /**
  * Layer 1 — Macro World Blueprint: 동부 들판 1차 슬라이스 (Eastern Plains Slice)
- * Scale: 1,600 x 1,600 u (10 x 10 chunks of 160u), embedded inside the 6,000u continental grid.
+ * Scale: 1,600 x 1,600 u (10 x 10 chunks of 160u).
  *
- * Director-level authoring ONLY:
- * - Macro river & road splines, bridges, shallow pond, and 7 sparse POIs (spaced 260~420u apart).
- * - ZERO manual tree/boulder coordinates — all rolling topography and low-density nature are
- *   synthesized deterministically by TerrainEngine (Layer 2) and BiomePCG (Layer 3).
+ * Upgraded 3-Tier Vertical Relief (Terracing + Ridge):
+ * - Tier 0 Flat Basin (0~5u): Main River Valley, Central River Town, Misty Shallow Pond
+ * - Tier 1 Mid Plateau (18~28u): East Meadow Camp (19u), Windmill Ridge (22u), Riverside Ruins (20u),
+ *                                North Fortress (24u), West Foothill Outcrop (27u)
+ * - Tier 2 High Cliffs (40~65u): Natural rocky escarpments & crags framing the plains
+ *
+ * Road waypoints carry [x, z, targetY] so highways smoothly carve walkable mountain passes
+ * connecting the basin (2u) up onto the 18~28u plateaus without steep road cliffs!
  */
 export const EASTERN_PLAINS_MACRO = {
   id: 'eastern_plains_slice',
@@ -19,39 +23,41 @@ export const EASTERN_PLAINS_MACRO = {
     maxZ: 800,
   },
 
-  // Deterministic Low-Density Biome PCG Rules (Engine executes per chunk via InstancedMesh)
+  // Clumping Forest & 3~8u Boulder Outcrop PCG Rules (InstancedMesh per chunk)
   biomePcg: {
-    treeCellSize: 22,
-    groveNoiseScale: 0.0085,
-    groveThreshold: 0.56, // ~70% open rolling meadow, ~30% sparse natural pine groves
-    treeDensityInGrove: 0.52,
-    loneTreeDensity: 0.035,
-    boulderCellSize: 34,
-    boulderDensity: 0.14,
-    foothillBoulderBoost: 0.24,
-    roadClearance: 10.5,
-    riverClearance: 11.5,
-    pondClearance: 10.0,
-    maxTreeSlopeDeg: 26,
+    treeCellSize: 12,
+    groveNoiseScale: 0.0056,
+    groveThreshold: 0.62, // High threshold -> sharp contrast between open plains & dense forest blocks!
+    treeDensityInGrove: 0.72,
+    loneTreeDensity: 0.008,
+    treeScaleMin: 0.7,
+    treeScaleMax: 1.8,
+    boulderCellSize: 28,
+    boulderSlopeChance: 0.42, // Craggy 3~8u boulder outcrops along slope bases
+    boulderEdgeChance: 0.24,  // Sightline-breaking outcrops on grove/plain boundaries
+    roadClearance: 11.0,
+    riverClearance: 12.0,
+    pondClearance: 11.0,
+    maxTreeSlopeDeg: 24,
   },
 
   // Irregular-Spacing Field Monster PCG Rules (strictly filtered by terrain.isValidMonsterGround)
   fieldMonsterPcg: {
-    cellSize: 150,
+    cellSize: 145,
     jitterRatio: 0.64,
-    presenceChance: 0.6,
-    minPackSpacing: 98,
+    presenceChance: 0.64,
+    minPackSpacing: 95,
     hubX: 0,
     hubZ: 320,
   },
 
-  // Macro River Splines (auto-carved riverbed + continuous water ribbon)
+  // Macro River Splines (auto-carved riverbed + continuous water surface in the 0~5u Basin)
   rivers: [
     {
       id: 'main_eastern_river',
       name: '동부 대하',
       width: 24,
-      bankWidth: 18,
+      bankWidth: 22,
       depth: 2.35,
       waterLevel: -0.9,
       points: [
@@ -69,66 +75,73 @@ export const EASTERN_PLAINS_MACRO = {
     {
       id: 'windmill_stream',
       name: '안개 지류',
-      width: 11,
-      bankWidth: 26,
-      depth: 1.35,
+      width: 10,
+      bankWidth: 28,
+      depth: 1.0,
       waterLevel: -0.9,
       points: [
         [-490, -325],
-        [-310, -285],
-        [-115, -245],
+        [-342, -292],
+        [-132, -248],
         [78, -175],
       ],
     },
   ],
 
-  // Main Dirt Road Network (auto-leveled cross slope + warm dirt trail coloring)
+  // Main Dirt Road Network with smooth elevation profiles [x, z, y] carving walkable passes
   roads: [
     {
       id: 'central_to_north_highway',
-      width: 6.2,
+      width: 6.4,
+      corridorWidth: 24,
       points: [
-        [0, 320],
-        [-35, 165],
-        [-125, 10],
-        [-180, -140],
-        [-105, -310],
-        [-15, -425],
-        [40, -520],
+        [0, 320, 2.4],
+        [-35, 165, 5.2],
+        [-125, 10, 14.0],
+        [-180, -140, 22.0], // Windmill Ridge Mid-Plateau
+        [-154, -200, 11.5],
+        [-132, -248, 1.2],  // Scenic stream ford crossing
+        [-105, -310, 11.5],
+        [-15, -425, 19.0],
+        [40, -520, 24.0],   // North River Fortress Plateau
       ],
     },
     {
       id: 'east_bridge_loop',
-      width: 5.6,
+      width: 5.8,
+      corridorWidth: 22,
       points: [
-        [0, 320],
-        [56, 315],
-        [80, 315],
-        [104, 315],
-        [165, 280],
-        [225, 240],
-        [270, 190],
-        [305, 50],
-        [290, -120],
-        [195, -205],
-        [114, -235],
-        [90, -235],
-        [66, -235],
-        [-25, -265],
-        [-105, -310],
+        [0, 320, 2.4],
+        [56, 315, 1.3],
+        [80, 315, 1.3],     // South River Bridge
+        [104, 315, 1.3],
+        [165, 280, 6.8],
+        [225, 240, 13.5],
+        [270, 190, 19.0],   // East Meadow Camp Mid-Plateau
+        [305, 50, 20.5],
+        [290, -120, 20.0],  // Riverside Ancient Ruins Mid-Plateau
+        [195, -205, 10.5],
+        [114, -235, 1.3],
+        [90, -235, 1.3],    // North River Bridge
+        [66, -235, 1.3],
+        [-25, -265, 7.5],
+        [-105, -310, 14.5],
       ],
     },
     {
       id: 'pond_and_foothill_trail',
-      width: 5.2,
+      width: 5.4,
+      corridorWidth: 22,
       points: [
-        [0, 320],
-        [-115, 275],
-        [-215, 210],
-        [-290, 140],
-        [-355, -20],
-        [-345, -230],
-        [-320, -420],
+        [0, 320, 2.4],
+        [-115, 275, 3.0],
+        [-215, 210, 1.8],
+        [-290, 140, 0.2],   // Misty Shallow Pond Basin
+        [-355, -20, 7.5],
+        [-350, -180, 9.0],
+        [-342, -292, 1.2],  // Scenic western stream ford crossing
+        [-332, -356, 14.0],
+        [-320, -420, 26.5], // West Foothill High Outcrop
       ],
     },
   ],
@@ -142,7 +155,7 @@ export const EASTERN_PLAINS_MACRO = {
       z: 315,
       length: 36,
       width: 7.4,
-      yaw: Math.PI / 2, // Spans East-West across the North-South river
+      yaw: Math.PI / 2,
       deckY: 2.3,
     },
     {
@@ -157,14 +170,14 @@ export const EASTERN_PLAINS_MACRO = {
     },
   ],
 
-  // Shallow Ponds / Springs (auto-carved depression + shimmering water plane + BGM zone)
+  // Shallow Pond in the Basin
   ponds: [
     {
       id: 'misty_shallow_pond',
       name: '안개 얕은 연못',
       x: -290,
       z: 140,
-      radius: 56,
+      radius: 58,
       flatRadius: 24,
       depth: 2.1,
       waterLevel: -1.15,
@@ -172,7 +185,7 @@ export const EASTERN_PLAINS_MACRO = {
     },
   ],
 
-  // 7 Sparse Handcrafted Adventure POIs (spaced 260~420u apart for true open-world breathing room)
+  // 7 Sparse Handcrafted Adventure POIs spanning Basin (2u) & Mid Plateaus (19~27u)
   pois: [
     {
       id: 'central_river_town',
@@ -181,8 +194,8 @@ export const EASTERN_PLAINS_MACRO = {
       x: 0,
       z: 320,
       padRadius: 26,
-      padBlend: 24,
-      targetY: 2.2,
+      padBlend: 32,
+      targetY: 2.4,
       clearRadius: 34,
       bgm: 'meadow',
       mapIcon: 'bonfire',
@@ -210,7 +223,7 @@ export const EASTERN_PLAINS_MACRO = {
       zoneRadius: 82,
       x: -290,
       z: 140,
-      padRadius: 0, // Pond basin handles elevation
+      padRadius: 0,
       clearRadius: 46,
       bgm: 'pond',
       mapIcon: 'pond',
@@ -259,9 +272,9 @@ export const EASTERN_PLAINS_MACRO = {
       zoneRadius: 68,
       x: 270,
       z: 190,
-      padRadius: 22,
-      padBlend: 24,
-      targetY: 7.8,
+      padRadius: 24,
+      padBlend: 34,
+      targetY: 19.0, // Mid-Plateau overlooking the river valley!
       clearRadius: 34,
       bgm: 'meadow',
       mapIcon: 'camp',
@@ -315,9 +328,9 @@ export const EASTERN_PLAINS_MACRO = {
       zoneRadius: 78,
       x: -180,
       z: -140,
-      padRadius: 24,
-      padBlend: 44,
-      targetY: 13.5,
+      padRadius: 26,
+      padBlend: 40,
+      targetY: 22.0, // Commanding Mid-Plateau Windmill Vista!
       clearRadius: 38,
       bgm: 'meadow',
       mapIcon: 'bonfire',
@@ -363,9 +376,9 @@ export const EASTERN_PLAINS_MACRO = {
       zoneRadius: 72,
       x: 290,
       z: -120,
-      padRadius: 22,
-      padBlend: 24,
-      targetY: 7.2,
+      padRadius: 24,
+      padBlend: 34,
+      targetY: 20.0, // Mid-Plateau overlooking the river bend
       clearRadius: 34,
       bgm: 'roots',
       mapIcon: 'camp',
@@ -417,9 +430,9 @@ export const EASTERN_PLAINS_MACRO = {
       zoneRadius: 72,
       x: -320,
       z: -420,
-      padRadius: 22,
+      padRadius: 24,
       padBlend: 38,
-      targetY: 16.0,
+      targetY: 26.5, // High Mid-Plateau against the 45~65u Western Cliff Crags
       clearRadius: 34,
       bgm: 'cliffs',
       mapIcon: 'camp',
@@ -466,9 +479,9 @@ export const EASTERN_PLAINS_MACRO = {
       zoneRadius: 92,
       x: 40,
       z: -520,
-      padRadius: 28,
-      padBlend: 34,
-      targetY: 11.0,
+      padRadius: 30,
+      padBlend: 38,
+      targetY: 24.0, // Elevated Northern Fortress Plateau
       clearRadius: 42,
       bgm: 'cliffs',
       mapIcon: 'boss',

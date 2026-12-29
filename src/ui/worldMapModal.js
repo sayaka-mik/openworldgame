@@ -60,15 +60,17 @@ export class WorldMapModal {
         if (s.hasWater && s.height <= s.waterLevel + 0.15) {
           color = '#4b8296';
         } else if (s.roadWeight > 0.35) {
-          color = '#a6987e';
+          color = '#b2a386';
+        } else if (s.height > 40) {
+          color = '#63686f'; // Tier 2: 40~65u High Cliff Crags
+        } else if (s.height > 29) {
+          color = '#7c766b'; // Steep cliff rim
         } else if (s.height > 15) {
-          color = '#7b8287';
-        } else if (s.height > 9) {
-          color = '#7e8f70';
-        } else if (s.height > 3) {
-          color = '#6e8362';
+          color = '#869a74'; // Tier 1: 18~28u Mid Plateaus
+        } else if (s.height > 7) {
+          color = '#787b69'; // Terrace slope step
         } else {
-          color = '#5d7356';
+          color = '#5d7356'; // Tier 0: 0~5u Flat Basin
         }
 
         ctx.fillStyle = color;

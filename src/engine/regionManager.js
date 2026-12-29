@@ -138,6 +138,9 @@ export class RegionManager {
           this.queuedChunkKeys.add(item.key);
         }
       }
+
+      // Limit real-time InstancedMesh shadows strictly to inner 3x3 chunks around player
+      this._updateNearChunkShadows(pcx, pcz);
     }
 
     // Time-sliced streaming: build at most 1 queued chunk per animation frame (zero hitch!)
@@ -146,6 +149,16 @@ export class RegionManager {
       this.queuedChunkKeys.delete(next.key);
       if (!this.activeChunks.has(next.key)) {
         this._loadChunk(next.cx, next.cz, next.key);
+        this._updateNearChunkShadows(pcx, pcz);
+      }
+    }
+  }
+
+  _updateNearChunkShadows(pcx, pcz) {
+    for (const entry of this.activeChunks.values()) {
+      const isNear = Math.abs(entry.cx - pcx) <= 1 && Math.abs(entry.cz - pcz) <= 1;
+      for (let i = 0; i < entry.shadowCasters.length; i++) {
+        entry.shadowCasters[i].castShadow = isNear;
       }
     }
   }
@@ -209,6 +222,7 @@ export class RegionManager {
       cz,
       group,
       animatedObjects,
+      shadowCasters: pcgResult.shadowCasters || [],
       debugGroup,
       pois: chunkPois,
     });

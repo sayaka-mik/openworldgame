@@ -9,8 +9,8 @@ export const PALETTES = {
     skyZenith: 0x266ecc,
     skyMid: 0x58a0e8,
     skyHorizon: 0x9cd0f5,
-    fogColor: 0x9ecff2,
-    fogDensity: 0.0018, // Clear sunny azure horizon mist
+    fogColor: 0xa2d1f4,
+    fogDensity: 0.00115, // Clear atmospheric haze revealing distant 90-180u mountain skyline ring
     ambientLight: 0xdceafb,
     ambientIntensity: 0.72,
     hemiSky: 0x94ccf8,
@@ -19,14 +19,15 @@ export const PALETTES = {
     sunColor: 0xfff5e4,
     sunIntensity: 1.38,
     // Terrain vertex colors
-    grassLow: 0x5d7056,
-    grassMid: 0x718565,
-    grassHigh: 0x829273,
-    cliffRock: 0x6b7178,
-    cliffDark: 0x53595f,
-    roadDirt: 0x9b907b,
+    grassLow: 0x5a6f52,
+    grassMid: 0x6f8461,
+    grassHigh: 0x82946f,
+    cliffBrown: 0x7a6f62, // Warm weathered brown-gray cliff rock (>22 deg)
+    cliffRock: 0x686e75,  // Cool slate cliff rock
+    cliffDark: 0x4c5158,  // Steep crag shadow face
+    roadDirt: 0x9d917a,
     shoreSand: 0x93927d,
-    water: 0x52889b,
+    water: 0x4d889e,
     // Prop & landmark colors
     stoneLight: 0x9ca3a8,
     stoneMid: 0x777e84,

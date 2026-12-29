@@ -252,13 +252,13 @@ export class HUD {
 
     const placedPct = [];
     for (const item of visiblePois) {
-      const tooClose = placedPct.some((p) => Math.abs(p - item.pct) < 19);
+      const tooClose = placedPct.some((p) => Math.abs(p - item.pct) < 30);
       if (tooClose) continue;
       placedPct.push(item.pct);
       marks.push(
         `<span class="compass-mark ${item.poi.cls}" style="left:${item.pct.toFixed(1)}%">◆ ${item.poi.label}</span>`
       );
-      if (placedPct.length >= 3) break;
+      if (placedPct.length >= 2) break;
     }
 
     const html = marks.join('');

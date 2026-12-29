@@ -11,6 +11,7 @@ import { RegionManager } from './engine/regionManager.js';
 import { PropFactory } from './world/propFactory.js';
 import { ACTIVE_WORLD_MACRO } from './world/worldRegistry.js';
 import { generateFieldMonsterPacks } from './world/monsterPcg.js';
+import { buildSkylineMountainRing } from './world/skylineRing.js';
 import { MATERIAL_LABELS, PlayerStats, SKILL_META } from './gameplay/stats.js';
 import { SkillSystem } from './gameplay/skills.js';
 import { Player } from './gameplay/player.js';
@@ -60,8 +61,12 @@ class GameApp {
     this.scene.add(this.worldRoot);
     this.renderOrigin = { x: 0, z: 0 };
 
-    this.camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.25, 1200);
+    this.camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.25, 2400);
     this._setupLights(palette);
+
+    // Outer 90~180u Mountain Skyline Ring (1 merged draw call, breaks flat horizon in 360 deg!)
+    this.skylineRing = buildSkylineMountainRing(this.macro);
+    this.worldRoot.add(this.skylineRing);
 
     // 2. Core World, Terrain Synthesizer, Audio & Engine Systems
     this.terrain = new TerrainEngine();
@@ -240,16 +245,17 @@ class GameApp {
   }
 
   _createSkyDome(palette) {
-    const geom = new THREE.SphereGeometry(980, 20, 14);
+    const radius = 2100;
+    const geom = new THREE.SphereGeometry(radius, 20, 14);
     const pos = geom.attributes.position;
     const colors = new Float32Array(pos.count * 3);
-    const cZenith = new THREE.Color(palette.skyZenith ?? 0x3b80d8);
-    const cMid = new THREE.Color(palette.skyMid ?? 0x76b4ec);
-    const cHorizon = new THREE.Color(palette.skyHorizon ?? 0xc4e0f5);
+    const cZenith = new THREE.Color(palette.skyZenith ?? 0x266ecc);
+    const cMid = new THREE.Color(palette.skyMid ?? 0x58a0e8);
+    const cHorizon = new THREE.Color(palette.skyHorizon ?? 0x9cd0f5);
     const tmp = new THREE.Color();
 
     for (let i = 0; i < pos.count; i++) {
-      const ny = Math.max(0, Math.min(1, pos.getY(i) / 980));
+      const ny = Math.max(0, Math.min(1, pos.getY(i) / radius));
       if (ny < 0.14) {
         tmp.copy(cHorizon).lerp(cMid, ny / 0.14);
       } else {
