@@ -58,61 +58,17 @@ export class CollisionSystem {
   }
 
   /**
-   * Moves an actor horizontally from (x, z) by (dx, dz), respecting slope limits,
-   * airborne jump clearance (`actorY`), and static colliders.
+   * Moves an actor horizontally from (x, z) by (dx, dz), clamping to world outer bounds
+   * and resolving static building/rock/pillar/prop colliders.
+   * Step 17: All terrain slope/step movement blocking removed so every hill & cliff is freely climbable!
    */
-  resolveHorizontalMove(
-    x,
-    z,
-    dx,
-    dz,
-    radius,
-    maxSlopeDeg = WORLD_CONFIG.MAX_CLIMB_SLOPE_DEG,
-    actorY = null
-  ) {
+  resolveHorizontalMove(x, z, dx, dz, radius) {
     let nx = x + dx;
     let nz = z + dz;
 
     // Clamp to loaded/registered world envelope
     nx = Math.max(this.worldBounds.minX, Math.min(this.worldBounds.maxX, nx));
     nz = Math.max(this.worldBounds.minZ, Math.min(this.worldBounds.maxZ, nz));
-
-    // Slope gating: respect airborne actorY so jumping / dashing over ledges works cleanly!
-    const stepDist = Math.hypot(nx - x, nz - z);
-    if (stepDist > 1e-4) {
-      const curY = this.terrain.getHeight(x, z);
-      const nextY = this.terrain.getHeight(nx, nz);
-      const effectiveY = actorY !== null ? Math.max(curY, actorY) : curY;
-      const isAirborne = actorY !== null && actorY > curY + 0.12;
-      const rise = nextY - effectiveY;
-
-      // Allow stepping cleanly over small lips when airborne (up to 0.65u above feet)
-      const clearByJump = isAirborne && rise <= 0.65;
-      if (rise > 0.02 && !clearByJump) {
-        const slopeDeg = this.terrain.getSlopeDeg(nx, nz);
-        const dirSlopeDeg = (Math.atan2(rise, stepDist) * 180) / Math.PI;
-        if (slopeDeg > maxSlopeDeg && dirSlopeDeg > maxSlopeDeg * 0.78) {
-          // Project move vector onto downhill/contour tangent
-          const normal = this.terrain.getNormal(nx, nz);
-          const uphillX = -normal.x;
-          const uphillZ = -normal.z;
-          const uLen = Math.hypot(uphillX, uphillZ) || 1;
-          const ux = uphillX / uLen;
-          const uz = uphillZ / uLen;
-          const intoWall = (nx - x) * ux + (nz - z) * uz;
-          if (intoWall > 0) {
-            nx -= ux * intoWall * 1.05;
-            nz -= uz * intoWall * 1.05;
-          }
-          // Re-check if still climbing an extreme cliff
-          const retryY = this.terrain.getHeight(nx, nz);
-          if (retryY - effectiveY > 0.08 && this.terrain.getSlopeDeg(nx, nz) > maxSlopeDeg + 6) {
-            nx = x;
-            nz = z;
-          }
-        }
-      }
-    }
 
     // Resolve static prop colliders ONLY in actor's local 3x3 chunk neighborhood (fast spatial lookup!)
     const [acx, acz] = worldToChunkCoord(nx, nz);

@@ -720,7 +720,26 @@ export class Player {
       }
     } else {
       if (moveMag > 0.001) {
-        const speedFactor = 0.45 + 0.55 * moveMag;
+        // Step 17: Free climbing everywhere — smooth uphill slowdown >= 35 deg (min 0.55x), no downhill penalty
+        let climbSpeedMult = 1.0;
+        if (this.isGrounded) {
+          const probeDist = 1.2;
+          const curH = this.terrain.getHeight(this.position.x, this.position.z);
+          const aheadH = this.terrain.getHeight(
+            this.position.x + moveDir.x * probeDist,
+            this.position.z + moveDir.z * probeDist
+          );
+          const rise = aheadH - curH;
+          if (rise > 0) {
+            const uphillDeg = (Math.atan2(rise, probeDist) * 180) / Math.PI;
+            if (uphillDeg >= 35) {
+              const t = Math.min(1, (uphillDeg - 35) / 30);
+              climbSpeedMult = 1 - t * 0.45; // 1.0 at 35 deg -> 0.55 at 65+ deg
+            }
+          }
+        }
+
+        const speedFactor = (0.45 + 0.55 * moveMag) * climbSpeedMult;
         dx += moveDir.x * PLAYER_CONFIG.MOVE_SPEED * speedFactor * dt;
         dz += moveDir.z * PLAYER_CONFIG.MOVE_SPEED * speedFactor * dt;
 
@@ -789,7 +808,7 @@ export class Player {
       }
     }
 
-    const groundY = this.terrain.getHeight(px, pz);
+    const groundY = this._sampleSupportGroundY(px, pz);
     if (!this.isGrounded) {
       this.vy -= WORLD_CONFIG.GRAVITY * dt;
       let nextY = this.position.y + this.vy * dt;
@@ -805,8 +824,8 @@ export class Player {
         this.rightLeg.rotation.x = -0.25;
         this.cloak.rotation.x = 0.45;
       }
-    } else if (groundY < this.position.y - 0.85) {
-      // Stepped off a steep ledge -> fall smoothly
+    } else if (groundY < this.position.y - 1.15) {
+      // Stepped off a sheer vertical drop -> fall smoothly
       this.isGrounded = false;
       this.vy = 0;
       this.position.set(px, this.position.y, pz);
@@ -832,6 +851,30 @@ export class Player {
       this.iframeRing.rotation.z += dt * 8;
       this.iframeRingMat.opacity = (this.dodgeIFrameTimer / PLAYER_CONFIG.DODGE_IFRAMES) * 0.85;
     }
+  }
+
+  /**
+   * Step 17: Steep-slope lower-body penetration guard.
+   * Compares center (px, pz) against 4 cardinal perimeter probes + facing probe at radius * 0.45,
+   * lifting feet smoothly toward the uphill edge on steep slopes so boots & skirt never sink into triangles!
+   */
+  _sampleSupportGroundY(px, pz) {
+    const centerY = this.terrain.getHeight(px, pz);
+    const r = PLAYER_CONFIG.RADIUS * 0.45;
+    const hE = this.terrain.getHeight(px + r, pz);
+    const hW = this.terrain.getHeight(px - r, pz);
+    const hS = this.terrain.getHeight(px, pz + r);
+    const hN = this.terrain.getHeight(px, pz - r);
+    const hFwd = this.terrain.getHeight(
+      px + Math.sin(this.yaw) * r,
+      pz + Math.cos(this.yaw) * r
+    );
+    const maxEdgeY = Math.max(hE, hW, hS, hN, hFwd);
+    const diff = maxEdgeY - centerY;
+    if (diff <= 0.02) return centerY;
+    // Smoothly blend toward uphill support height as slope steepens (zero float on flat ground!)
+    const blend = Math.min(1.0, diff / 0.14);
+    return centerY + diff * (0.35 + 0.65 * blend);
   }
 
   _updatePonytail(dt, moveMag) {

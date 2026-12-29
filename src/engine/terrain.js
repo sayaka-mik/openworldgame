@@ -147,6 +147,12 @@ export class TerrainEngine {
     this.bakeStep = WORLD_CONFIG.HEIGHTMAP_STEP || 2;
     this.bakeCols = 0;
     this.bakeRows = 0;
+    // Step 17: Exact terrain mesh vertex grid (step = CHUNK_SIZE / TERRAIN_SEGMENTS = 5.0u)
+    // Shared 1:1 by buildChunkTerrainGroup() AND barycentric getGroundHeight() -> ZERO mesh-vs-physics mismatch!
+    this.meshHeights = null;
+    this.meshStep = WORLD_CONFIG.CHUNK_SIZE / WORLD_CONFIG.TERRAIN_SEGMENTS;
+    this.meshCols = 0;
+    this.meshRows = 0;
     this.bakeTimeMs = 0;
   }
 
@@ -200,6 +206,25 @@ export class TerrainEngine {
     this.bakedRoad = road;
     this.bakedShore = shore;
     this.bakedWater = water;
+
+    // Step 17: Pre-bake exact PlaneGeometry vertex grid (5.0u spacing) from the same height buffer
+    // so rendered chunk triangles and barycentric getGroundHeight(x, z) match 100% identically!
+    const mStep = WORLD_CONFIG.CHUNK_SIZE / WORLD_CONFIG.TERRAIN_SEGMENTS;
+    const mCols = Math.floor((b.maxX - b.minX) / mStep) + 1;
+    const mRows = Math.floor((b.maxZ - b.minZ) / mStep) + 1;
+    const mHeights = new Float32Array(mCols * mRows);
+    for (let iz = 0; iz < mRows; iz++) {
+      const wz = b.minZ + iz * mStep;
+      const rowOff = iz * mCols;
+      for (let ix = 0; ix < mCols; ix++) {
+        const wx = b.minX + ix * mStep;
+        mHeights[rowOff + ix] = this.sampleBakedFast(wx, wz).height;
+      }
+    }
+    this.meshStep = mStep;
+    this.meshCols = mCols;
+    this.meshRows = mRows;
+    this.meshHeights = mHeights;
     this.bakeTimeMs = typeof performance !== 'undefined' ? +(performance.now() - t0).toFixed(1) : 0;
   }
 
@@ -430,27 +455,50 @@ export class TerrainEngine {
   }
 
   /**
-   * O(1) 4-point Bilinear Interpolation over the baked 801x801 Float32Array heightmap!
-   * Zero runtime fBm / Ridge / Spline recalculation.
+   * Step 17: Exact PlaneGeometry Barycentric Triangle Interpolation over the shared
+   * 5.0u terrain mesh vertex buffer (`this.meshHeights`).
+   *
+   * Matches Three.js PlaneGeometry (rotated -PI/2 around X) triangle diagonal split:
+   *   a=(0,0), b=(0,1), c=(1,1), d=(1,0)
+   *   Tri 1 (fx + fz <= 1): (a, b, d) -> h = h00 + (h10 - h00)*fx + (h01 - h00)*fz
+   *   Tri 2 (fx + fz >  1): (b, c, d) -> h = h11 + (h01 - h11)*(1-fx) + (h10 - h11)*(1-fz)
+   * Guarantees 0.000u vertical error between rendered terrain mesh and character grounding!
    */
   getGroundHeight(x, z) {
-    if (!this.bakedHeights) {
+    if (!this.meshHeights) {
       return this.sampleAnalytic(x, z).height;
     }
-    const cols = this.bakeCols;
-    const gx = clamp((x - this.bakeMinX) / this.bakeStep, 0, cols - 1.0001);
-    const gz = clamp((z - this.bakeMinZ) / this.bakeStep, 0, this.bakeRows - 1.0001);
+    const cols = this.meshCols;
+    const rows = this.meshRows;
+    const gx = clamp((x - this.bakeMinX) / this.meshStep, 0, cols - 1.00001);
+    const gz = clamp((z - this.bakeMinZ) / this.meshStep, 0, rows - 1.00001);
     const ix = gx | 0;
     const iz = gz | 0;
     const fx = gx - ix;
     const fz = gz - iz;
-    const i00 = iz * cols + ix;
-    const i01 = i00 + cols;
-    const bh = this.bakedHeights;
 
-    const h0 = bh[i00] + (bh[i00 + 1] - bh[i00]) * fx;
-    const h1 = bh[i01] + (bh[i01 + 1] - bh[i01]) * fx;
-    return h0 + (h1 - h0) * fz;
+    const i00 = iz * cols + ix;
+    const i10 = i00 + 1;
+    const i01 = i00 + cols;
+    const i11 = i01 + 1;
+    const mh = this.meshHeights;
+
+    const h00 = mh[i00];
+    const h10 = mh[i10];
+    const h01 = mh[i01];
+    const h11 = mh[i11];
+
+    if (fx + fz <= 1.0) {
+      return h00 + (h10 - h00) * fx + (h01 - h00) * fz;
+    }
+    return h11 + (h01 - h11) * (1.0 - fx) + (h10 - h11) * (1.0 - fz);
+  }
+
+  getMeshVertexHeight(wx, wz) {
+    if (!this.meshHeights) return this.sampleAnalytic(wx, wz).height;
+    const ix = clamp(Math.round((wx - this.bakeMinX) / this.meshStep), 0, this.meshCols - 1);
+    const iz = clamp(Math.round((wz - this.bakeMinZ) / this.meshStep), 0, this.meshRows - 1);
+    return this.meshHeights[iz * this.meshCols + ix];
   }
 
   getHeight(x, z) {
@@ -594,8 +642,9 @@ export class TerrainEngine {
       const wx = centerX + pos.getX(i);
       const wz = centerZ + pos.getZ(i);
       const s = this.sampleBakedFast(wx, wz);
-      pos.setY(i, s.height);
-      heights[i] = s.height;
+      const vh = this.getMeshVertexHeight(wx, wz);
+      pos.setY(i, vh);
+      heights[i] = vh;
       roadW[i] = s.roadWeight;
       shoreW[i] = s.shoreWeight;
       if (s.hasWater) {
