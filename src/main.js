@@ -161,15 +161,17 @@ class GameApp {
           'xp'
         );
       },
-      onWorldLevelUp: (newWl) => {
-        this.audio.playLevelUp();
+      onWorldLevelChanged: (newWl, delta) => {
+        if (delta > 0) this.audio.playLevelUp();
+        else this.audio.playUiClick();
         for (const enemy of this.enemies) {
           enemy.resetForBonfire(newWl);
         }
         this._persistState();
+        const verb = delta > 0 ? '상승' : '하락';
         this.hud.showToast(
-          `월드 등급 WL ${newWl} 상승! (적 Lv +${this.stats.enemyLevelBonus}, 보상 ${Math.round(this.stats.rewardMultiplier * 100)}%)`,
-          'xp'
+          `월드 등급 WL ${newWl} ${verb}! (적 Lv +${this.stats.enemyLevelBonus}, 보상 ${Math.round(this.stats.rewardMultiplier * 100)}%)`,
+          delta > 0 ? 'xp' : ''
         );
       },
       onResetSave: () => {

@@ -62,7 +62,7 @@ export const ASCENSION_RANKS = [
   {
     rank: 0,
     label: 'Rank 0 (초기)',
-    maxSingle: 3,
+    maxSingle: 4, // Allows testing any 1 skill at Lv.4 (4/1/1/1 = total 7) via free reset!
     maxTotal: 7,
     req: null,
   },

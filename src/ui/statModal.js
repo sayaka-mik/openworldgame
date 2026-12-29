@@ -28,6 +28,7 @@ export class StatModal {
 
     this.wlBadgeEl = document.getElementById('modal-wl-badge');
     this.wlDescEl = document.getElementById('modal-wl-desc');
+    this.wlDownBtn = document.getElementById('modal-wl-down-btn');
     this.wlUpBtn = document.getElementById('modal-wl-up-btn');
     this.resetSaveBtn = document.getElementById('modal-reset-save-btn');
 
@@ -47,9 +48,19 @@ export class StatModal {
       this.render();
     });
 
+    this.wlDownBtn.addEventListener('click', () => {
+      const res = this.stats.decreaseWorldLevel();
+      if (res.ok && this.callbacks.onWorldLevelChanged) {
+        this.callbacks.onWorldLevelChanged(res.worldLevel, -1);
+      }
+      this.render();
+    });
+
     this.wlUpBtn.addEventListener('click', () => {
       const newWl = this.stats.increaseWorldLevel();
-      if (this.callbacks.onWorldLevelUp) this.callbacks.onWorldLevelUp(newWl);
+      if (this.callbacks.onWorldLevelChanged) {
+        this.callbacks.onWorldLevelChanged(newWl, 1);
+      }
       this.render();
     });
 
@@ -189,9 +200,10 @@ export class StatModal {
 
     // World Level panel
     this.wlBadgeEl.textContent = `WL ${s.worldLevel}`;
+    this.wlDownBtn.disabled = s.worldLevel <= 0;
     const rewardPct = Math.round(s.rewardMultiplier * 100);
     this.wlDescEl.innerHTML =
       `현재 모든 적 레벨 <strong>+${s.enemyLevelBonus}</strong> · 획득 XP 및 드랍량 <strong>${rewardPct}%</strong><br>` +
-      `<span style="color:#a6b4bf;">올릴 때마다 적 레벨 +5, XP/드랍량 +50% 증가 (즉시 필드 반영)</span>`;
+      `<span style="color:#a6b4bf;">1단계마다 적 레벨 ±5, XP/드랍량 ±50% (즉시 필드 반영)</span>`;
   }
 }

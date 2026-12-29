@@ -278,6 +278,12 @@ export class PlayerStats {
     return this.worldLevel;
   }
 
+  decreaseWorldLevel() {
+    if (this.worldLevel <= 0) return { ok: false, worldLevel: 0 };
+    this.worldLevel -= 1;
+    return { ok: true, worldLevel: this.worldLevel };
+  }
+
   resetAll() {
     this.level = 1;
     this.levelXp = 0;

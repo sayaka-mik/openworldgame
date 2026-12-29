@@ -47,7 +47,7 @@ export class AudioManager {
     this.tracks = {};
     this.targetTrack = 'meadow';
     this.masterVolume = 0.42;
-    this.sfxVolume = 0.38;
+    this.sfxVolume = 0.82;
     this.muted = false;
     this.unlocked = false;
 
@@ -104,7 +104,10 @@ export class AudioManager {
       osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), t0 + duration);
     }
     gain.gain.setValueAtTime(0.0001, t0);
-    gain.gain.linearRampToValueAtTime(gainPeak * this.sfxVolume, t0 + Math.min(0.015, duration * 0.2));
+    gain.gain.linearRampToValueAtTime(
+      Math.min(0.92, gainPeak * this.sfxVolume),
+      t0 + Math.min(0.015, duration * 0.2)
+    );
     gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
 
     osc.connect(gain);
@@ -130,7 +133,10 @@ export class AudioManager {
 
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(0.0001, t0);
-    gain.gain.linearRampToValueAtTime(gainPeak * this.sfxVolume, t0 + Math.min(0.015, duration * 0.25));
+    gain.gain.linearRampToValueAtTime(
+      Math.min(0.92, gainPeak * this.sfxVolume),
+      t0 + Math.min(0.015, duration * 0.25)
+    );
     gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
 
     src.connect(filter);

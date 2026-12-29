@@ -1163,6 +1163,17 @@ body,
   line-height: 1.5;
 }
 
+.wl-btn-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.secondary-btn:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+
 .modal-footer-actions {
   display: flex;
   flex-direction: column;
