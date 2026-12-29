@@ -26,6 +26,8 @@ export class AdventureCamera {
     this.currentLookAt = new THREE.Vector3();
     this.currentPos = new THREE.Vector3();
     this.renderOrigin = new THREE.Vector3();
+    this._desiredLookAt = new THREE.Vector3();
+    this._desiredPos = new THREE.Vector3();
     this.initialized = false;
 
     this.onLockChange = null;
@@ -111,13 +113,13 @@ export class AdventureCamera {
 
   update(dt, targetPos) {
     const focusY = targetPos.y + 1.55;
-    const desiredLookAt = new THREE.Vector3(targetPos.x, focusY, targetPos.z);
+    const desiredLookAt = this._desiredLookAt.set(targetPos.x, focusY, targetPos.z);
 
     // Camera sits behind player along +sin(yaw), +cos(yaw)
     const horizDist = Math.cos(this.pitch) * this.distance;
     const vertOffset = Math.sin(this.pitch) * this.distance;
 
-    const desiredPos = new THREE.Vector3(
+    const desiredPos = this._desiredPos.set(
       targetPos.x + Math.sin(this.yaw) * horizDist,
       focusY + vertOffset,
       targetPos.z + Math.cos(this.yaw) * horizDist

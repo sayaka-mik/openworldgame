@@ -20,7 +20,7 @@ export class WorldMapModal {
     this.baseLayer = document.createElement('canvas');
     this.baseLayer.width = this.canvas.width;
     this.baseLayer.height = this.canvas.height;
-    this._bakeBaseMap();
+    this.baseBaked = false;
 
     this.closeBtn.addEventListener('click', () => this.close());
     this.canvas.addEventListener('click', (e) => this._handleCanvasClick(e));
@@ -132,6 +132,10 @@ export class WorldMapModal {
   }
 
   open(state) {
+    if (!this.baseBaked) {
+      this._bakeBaseMap();
+      this.baseBaked = true;
+    }
     this.isOpen = true;
     this.backdrop.classList.remove('hidden');
     this.render(state);
@@ -177,6 +181,20 @@ export class WorldMapModal {
     ctx.drawImage(this.baseLayer, 0, 0);
 
     const discovered = state.discoveredBonfires;
+
+    // Draw subtle markers for irregular-spacing roaming field monster packs
+    if (state.fieldMonsterPacks) {
+      for (const pack of state.fieldMonsterPacks) {
+        const [fx, fy] = this.worldToCanvas(pack.centerX, pack.centerZ);
+        ctx.beginPath();
+        ctx.arc(fx, fy, 3.2, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(235, 128, 108, 0.72)';
+        ctx.fill();
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = 'rgba(20, 24, 30, 0.7)';
+        ctx.stroke();
+      }
+    }
 
     // Draw POI markers
     for (const poi of this.macro.pois || []) {

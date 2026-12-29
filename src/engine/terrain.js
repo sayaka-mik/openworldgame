@@ -95,15 +95,38 @@ export function worldToChunkCoord(x, z) {
  * - Automatic POI pad flattening
  * - Walkable arched Bridge decks spanning rivers
  */
+function computePolylineBounds(points, pad) {
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minZ = Infinity;
+  let maxZ = -Infinity;
+  for (let i = 0; i < points.length; i++) {
+    const [x, z] = points[i];
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+    if (z < minZ) minZ = z;
+    if (z > maxZ) maxZ = z;
+  }
+  return { minX: minX - pad, maxX: maxX + pad, minZ: minZ - pad, maxZ: maxZ + pad };
+}
+
 export class TerrainEngine {
   constructor() {
     this.macro = null;
     this.chunks = new Map(); // chunkKey -> { heights, segments, minX, minZ, size }
+    this._normalTmp = new THREE.Vector3();
   }
 
   setWorldMacro(macro) {
     this.macro = macro;
     this.seed = macro.seed || 202604;
+    // Precompute padded AABBs for fast-path spatial culling in sampleAnalytic
+    this._riverBounds = (macro.rivers || []).map((r) =>
+      computePolylineBounds(r.points, r.width * 0.5 + (r.bankWidth || 20) + 18)
+    );
+    this._roadBounds = (macro.roads || []).map((r) =>
+      computePolylineBounds(r.points, r.width * 0.5 + 18)
+    );
   }
 
   /**
@@ -161,8 +184,12 @@ export class TerrainEngine {
       }
     }
 
-    // 4. Auto-carve river splines & gentle riverbanks
-    for (const river of macro.rivers || []) {
+    // 4. Auto-carve river splines & gentle riverbanks (AABB-culled fast path)
+    const rivers = macro.rivers || [];
+    for (let ri = 0; ri < rivers.length; ri++) {
+      const rb = this._riverBounds[ri];
+      if (x < rb.minX || x > rb.maxX || z < rb.minZ || z > rb.maxZ) continue;
+      const river = rivers[ri];
       const d = pointToPolyline(x, z, river.points);
       const halfW = river.width * 0.5;
       const outer = halfW + (river.bankWidth || 16);
@@ -212,8 +239,12 @@ export class TerrainEngine {
       }
     }
 
-    // 6. Auto-grade dirt roads (softens bumps & tints warm trail color)
-    for (const road of macro.roads || []) {
+    // 6. Auto-grade dirt roads (AABB-culled fast path)
+    const roads = macro.roads || [];
+    for (let ri = 0; ri < roads.length; ri++) {
+      const rb = this._roadBounds[ri];
+      if (x < rb.minX || x > rb.maxX || z < rb.minZ || z > rb.maxZ) continue;
+      const road = roads[ri];
       const d = pointToPolyline(x, z, road.points);
       const halfW = road.width * 0.5;
       const edge = 2.4;
@@ -295,7 +326,7 @@ export class TerrainEngine {
     return bridge > ground ? bridge : ground;
   }
 
-  getNormal(x, z, target = new THREE.Vector3()) {
+  getNormal(x, z, target = this._normalTmp) {
     const eps = 0.85;
     const hL = this.getHeight(x - eps, z);
     const hR = this.getHeight(x + eps, z);
@@ -306,8 +337,62 @@ export class TerrainEngine {
   }
 
   getSlopeDeg(x, z) {
-    const n = this.getNormal(x, z);
+    const n = this.getNormal(x, z, this._normalTmp);
     return (Math.acos(clamp(n.y, -1, 1)) * 180) / Math.PI;
+  }
+
+  /**
+   * Explicit "Valid Monster Ground" predicate:
+   * Guarantees roaming/PCG monsters ONLY spawn on dry, gentle, walkable meadow ground —
+   * never inside rivers, ponds, bridges, steep cliffs, main roads, bonfire sanctuaries, or handcrafted POIs.
+   */
+  isValidMonsterGround(x, z, opts = {}) {
+    const macro = this.macro;
+    if (!macro) return { valid: false, reason: 'no_macro' };
+
+    const margin = opts.edgeMargin ?? 36;
+    const b = macro.bounds;
+    if (x < b.minX + margin || x > b.maxX - margin || z < b.minZ + margin || z > b.maxZ - margin) {
+      return { valid: false, reason: 'out_of_bounds' };
+    }
+
+    const s = this.sampleAnalytic(x, z);
+    if (s.hasWater || s.riverWeight > 0.02 || s.height < 0.45) {
+      return { valid: false, reason: 'water_or_low' };
+    }
+
+    if (this.getBridgeDeckHeight(x, z) > -Infinity) {
+      return { valid: false, reason: 'bridge' };
+    }
+
+    const excl = this.getExclusionInfo(x, z);
+    if (excl.distToRoad < (opts.roadClearance ?? 11)) {
+      return { valid: false, reason: 'road' };
+    }
+    if (excl.distToRiver < (opts.riverClearance ?? 15)) {
+      return { valid: false, reason: 'river_bank' };
+    }
+    if (excl.distToPond < (opts.pondClearance ?? 16)) {
+      return { valid: false, reason: 'pond_bank' };
+    }
+
+    // Keep Bonfire sanctuaries & handcrafted POIs clear of random field packs
+    for (const poi of macro.pois || []) {
+      const safeR = poi.bonfire ? (opts.bonfireClearance ?? 64) : (opts.poiClearance ?? 54);
+      if (Math.hypot(x - poi.x, z - poi.z) < safeR) {
+        return { valid: false, reason: 'poi_or_sanctuary' };
+      }
+      if (poi.bonfire && Math.hypot(x - poi.bonfire.x, z - poi.bonfire.z) < (opts.bonfireClearance ?? 64)) {
+        return { valid: false, reason: 'bonfire_sanctuary' };
+      }
+    }
+
+    const slopeDeg = this.getSlopeDeg(x, z);
+    if (slopeDeg > (opts.maxSlopeDeg ?? 23)) {
+      return { valid: false, reason: 'too_steep' };
+    }
+
+    return { valid: true, y: s.height, slopeDeg };
   }
 
   /**

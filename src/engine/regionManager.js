@@ -20,9 +20,12 @@ export class RegionManager {
 
     this.macro = null;
     this.activeChunks = new Map(); // chunkKey -> { cx, cz, group, animatedObjects, debugGroup, pois }
+    this.buildQueue = []; // Time-sliced chunk build queue (max 1 chunk per frame -> zero walking freeze!)
+    this.queuedChunkKeys = new Set();
     this.vistaProxies = new Map(); // landmarkId -> { mesh, chunkKey }
     this.poisByChunk = new Map(); // chunkKey -> Array<poi>
     this.bridgesByChunk = new Map(); // chunkKey -> Array<bridge>
+    this.fieldPacksByChunk = new Map(); // chunkKey -> Array<encounter>
 
     this.debugAnchorsVisible = false;
     this.lastPlayerChunkKey = null;
@@ -77,35 +80,72 @@ export class RegionManager {
     );
   }
 
-  updateStreaming(playerX, playerZ, force = false) {
+  setFieldMonsterPacks(packs) {
+    this.fieldPacksByChunk.clear();
+    for (const pack of packs || []) {
+      const [cx, cz] = worldToChunkCoord(pack.centerX, pack.centerZ);
+      const key = chunkCoordKey(cx, cz);
+      if (!this.fieldPacksByChunk.has(key)) this.fieldPacksByChunk.set(key, []);
+      this.fieldPacksByChunk.get(key).push(pack);
+    }
+  }
+
+  updateStreaming(playerX, playerZ, forceImmediate = false) {
     const [pcx, pcz] = worldToChunkCoord(playerX, playerZ);
     const currentKey = chunkCoordKey(pcx, pcz);
-    if (!force && currentKey === this.lastPlayerChunkKey) return;
-    this.lastPlayerChunkKey = currentKey;
 
-    const r = WORLD_CONFIG.ACTIVE_CHUNK_RADIUS;
-    const needed = new Set();
-    for (let dx = -r; dx <= r; dx++) {
-      for (let dz = -r; dz <= r; dz++) {
-        const cx = pcx + dx;
-        const cz = pcz + dz;
-        if (!this._isChunkInsideMacro(cx, cz)) continue;
-        needed.add(chunkCoordKey(cx, cz));
+    if (forceImmediate || currentKey !== this.lastPlayerChunkKey) {
+      this.lastPlayerChunkKey = currentKey;
+
+      const r = WORLD_CONFIG.ACTIVE_CHUNK_RADIUS;
+      const needed = new Set();
+      const missing = [];
+
+      for (let dx = -r; dx <= r; dx++) {
+        for (let dz = -r; dz <= r; dz++) {
+          const cx = pcx + dx;
+          const cz = pcz + dz;
+          if (!this._isChunkInsideMacro(cx, cz)) continue;
+          const key = chunkCoordKey(cx, cz);
+          needed.add(key);
+          if (!this.activeChunks.has(key) && !this.queuedChunkKeys.has(key)) {
+            missing.push({ cx, cz, key, distSq: dx * dx + dz * dz });
+          }
+        }
+      }
+
+      // Unload chunks outside the 5x5 window and prune stale queue entries
+      for (const key of [...this.activeChunks.keys()]) {
+        if (!needed.has(key)) {
+          this._unloadChunk(key);
+        }
+      }
+      if (this.buildQueue.length > 0) {
+        this.buildQueue = this.buildQueue.filter((item) => {
+          const keep = needed.has(item.key);
+          if (!keep) this.queuedChunkKeys.delete(item.key);
+          return keep;
+        });
+      }
+
+      // Sort closest chunks first so center/near chunks always materialize first
+      missing.sort((a, b) => a.distSq - b.distSq);
+      for (const item of missing) {
+        if (forceImmediate) {
+          this._loadChunk(item.cx, item.cz, item.key);
+        } else {
+          this.buildQueue.push(item);
+          this.queuedChunkKeys.add(item.key);
+        }
       }
     }
 
-    // Load newly entered chunks
-    for (const key of needed) {
-      if (!this.activeChunks.has(key)) {
-        const [cx, cz] = key.split(',').map(Number);
-        this._loadChunk(cx, cz, key);
-      }
-    }
-
-    // Unload distant chunks
-    for (const key of [...this.activeChunks.keys()]) {
-      if (!needed.has(key)) {
-        this._unloadChunk(key);
+    // Time-sliced streaming: build at most 1 queued chunk per animation frame (zero hitch!)
+    if (!forceImmediate && this.buildQueue.length > 0) {
+      const next = this.buildQueue.shift();
+      this.queuedChunkKeys.delete(next.key);
+      if (!this.activeChunks.has(next.key)) {
+        this._loadChunk(next.cx, next.cz, next.key);
       }
     }
   }
@@ -174,7 +214,8 @@ export class RegionManager {
     });
 
     if (this.callbacks.onChunkLoaded) {
-      this.callbacks.onChunkLoaded(key, chunkPois, this.macro.palette);
+      const fieldPacks = this.fieldPacksByChunk.get(key) || [];
+      this.callbacks.onChunkLoaded(key, chunkPois, this.macro.palette, fieldPacks);
     }
   }
 
@@ -224,6 +265,8 @@ export class RegionManager {
   }
 
   reloadAllAround(x, z) {
+    this.buildQueue = [];
+    this.queuedChunkKeys.clear();
     for (const key of [...this.activeChunks.keys()]) {
       this._unloadChunk(key);
     }

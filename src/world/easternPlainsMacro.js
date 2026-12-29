@@ -35,6 +35,16 @@ export const EASTERN_PLAINS_MACRO = {
     maxTreeSlopeDeg: 26,
   },
 
+  // Irregular-Spacing Field Monster PCG Rules (strictly filtered by terrain.isValidMonsterGround)
+  fieldMonsterPcg: {
+    cellSize: 150,
+    jitterRatio: 0.64,
+    presenceChance: 0.6,
+    minPackSpacing: 98,
+    hubX: 0,
+    hubZ: 320,
+  },
+
   // Macro River Splines (auto-carved riverbed + continuous water ribbon)
   rivers: [
     {
@@ -357,7 +367,7 @@ export const EASTERN_PLAINS_MACRO = {
       padBlend: 24,
       targetY: 7.2,
       clearRadius: 34,
-      bgm: 'meadow',
+      bgm: 'roots',
       mapIcon: 'camp',
       landmarks: [
         {
@@ -411,7 +421,7 @@ export const EASTERN_PLAINS_MACRO = {
       padBlend: 38,
       targetY: 16.0,
       clearRadius: 34,
-      bgm: 'meadow',
+      bgm: 'cliffs',
       mapIcon: 'camp',
       landmarks: [
         {
@@ -460,7 +470,7 @@ export const EASTERN_PLAINS_MACRO = {
       padBlend: 34,
       targetY: 11.0,
       clearRadius: 42,
-      bgm: 'meadow',
+      bgm: 'cliffs',
       mapIcon: 'boss',
       bonfire: {
         id: 'bonfire_north_town',

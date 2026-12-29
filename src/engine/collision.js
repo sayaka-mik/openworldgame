@@ -1,4 +1,5 @@
 import { WORLD_CONFIG } from '../config/constants.js';
+import { chunkCoordKey, worldToChunkCoord } from './terrain.js';
 
 /**
  * Handles terrain slope gating (natural cliff blocking), world boundary clamping,
@@ -99,54 +100,57 @@ export class CollisionSystem {
       }
     }
 
-    // Resolve static prop colliders (2 iterations)
+    // Resolve static prop colliders ONLY in actor's local 3x3 chunk neighborhood (fast spatial lookup!)
+    const [acx, acz] = worldToChunkCoord(nx, nz);
     for (let iter = 0; iter < 2; iter++) {
-      for (const colliders of this.regionColliders.values()) {
-        for (const c of colliders) {
-          if (c.type === 'circle') {
-            const ox = nx - c.x;
-            const oz = nz - c.z;
-            const minDist = radius + c.radius;
-            const distSq = ox * ox + oz * oz;
-            if (distSq < minDist * minDist) {
-              const dist = Math.sqrt(distSq) || 0.0001;
-              const push = minDist - dist;
-              nx += (ox / dist) * push;
-              nz += (oz / dist) * push;
-            }
-          } else if (c.type === 'box') {
-            // Oriented box in XZ plane matching Three.js rotation.y (+yaw rotates +Z toward +X)
-            const yaw = c.yaw || 0;
-            const cos = Math.cos(yaw);
-            const sin = Math.sin(yaw);
-            const relX = nx - c.x;
-            const relZ = nz - c.z;
-            // World -> local (inverse of Three.js Y rotation)
-            const lx = relX * cos - relZ * sin;
-            const lz = relX * sin + relZ * cos;
-
-            const clampedX = Math.max(-c.halfW, Math.min(c.halfW, lx));
-            const clampedZ = Math.max(-c.halfD, Math.min(c.halfD, lz));
-            const diffX = lx - clampedX;
-            const diffZ = lz - clampedZ;
-            const distSq = diffX * diffX + diffZ * diffZ;
-            if (distSq < radius * radius) {
-              let pushLX = 0;
-              let pushLZ = 0;
-              if (distSq > 1e-6) {
-                const dist = Math.sqrt(distSq);
-                const pen = radius - dist;
-                pushLX = (diffX / dist) * pen;
-                pushLZ = (diffZ / dist) * pen;
-              } else {
-                const penX = c.halfW - Math.abs(lx) + radius;
-                const penZ = c.halfD - Math.abs(lz) + radius;
-                if (penX < penZ) pushLX = lx >= 0 ? penX : -penX;
-                else pushLZ = lz >= 0 ? penZ : -penZ;
+      for (let oxChunk = -1; oxChunk <= 1; oxChunk++) {
+        for (let ozChunk = -1; ozChunk <= 1; ozChunk++) {
+          const colliders = this.regionColliders.get(chunkCoordKey(acx + oxChunk, acz + ozChunk));
+          if (!colliders) continue;
+          for (let i = 0; i < colliders.length; i++) {
+            const c = colliders[i];
+            if (c.type === 'circle') {
+              const ox = nx - c.x;
+              const oz = nz - c.z;
+              const minDist = radius + c.radius;
+              const distSq = ox * ox + oz * oz;
+              if (distSq < minDist * minDist) {
+                const dist = Math.sqrt(distSq) || 0.0001;
+                const push = minDist - dist;
+                nx += (ox / dist) * push;
+                nz += (oz / dist) * push;
               }
-              // Local -> world (Three.js Y rotation)
-              nx += pushLX * cos + pushLZ * sin;
-              nz += -pushLX * sin + pushLZ * cos;
+            } else if (c.type === 'box') {
+              const yaw = c.yaw || 0;
+              const cos = Math.cos(yaw);
+              const sin = Math.sin(yaw);
+              const relX = nx - c.x;
+              const relZ = nz - c.z;
+              const lx = relX * cos - relZ * sin;
+              const lz = relX * sin + relZ * cos;
+
+              const clampedX = Math.max(-c.halfW, Math.min(c.halfW, lx));
+              const clampedZ = Math.max(-c.halfD, Math.min(c.halfD, lz));
+              const diffX = lx - clampedX;
+              const diffZ = lz - clampedZ;
+              const distSq = diffX * diffX + diffZ * diffZ;
+              if (distSq < radius * radius) {
+                let pushLX = 0;
+                let pushLZ = 0;
+                if (distSq > 1e-6) {
+                  const dist = Math.sqrt(distSq);
+                  const pen = radius - dist;
+                  pushLX = (diffX / dist) * pen;
+                  pushLZ = (diffZ / dist) * pen;
+                } else {
+                  const penX = c.halfW - Math.abs(lx) + radius;
+                  const penZ = c.halfD - Math.abs(lz) + radius;
+                  if (penX < penZ) pushLX = lx >= 0 ? penX : -penX;
+                  else pushLZ = lz >= 0 ? penZ : -penZ;
+                }
+                nx += pushLX * cos + pushLZ * sin;
+                nz += -pushLX * sin + pushLZ * cos;
+              }
             }
           }
         }

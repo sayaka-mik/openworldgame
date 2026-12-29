@@ -10,6 +10,7 @@ import { AudioManager } from './engine/audio.js';
 import { RegionManager } from './engine/regionManager.js';
 import { PropFactory } from './world/propFactory.js';
 import { ACTIVE_WORLD_MACRO } from './world/worldRegistry.js';
+import { generateFieldMonsterPacks } from './world/monsterPcg.js';
 import { MATERIAL_LABELS, PlayerStats, SKILL_META } from './gameplay/stats.js';
 import { SkillSystem } from './gameplay/skills.js';
 import { Player } from './gameplay/player.js';
@@ -38,19 +39,21 @@ class GameApp {
     const saved = this.saveSystem.load();
     this.macro = ACTIVE_WORLD_MACRO;
 
-    // 1. Renderer, Scene, Wide-Horizon FogExp2 & Floating Origin Root
+    // 1. Renderer, Scene, Azure Sky Dome & Floating Origin Root
     const palette = getPalette(this.macro.palette);
-    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: 'high-performance' });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.04;
+    this.renderer.toneMappingExposure = 1.06;
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(palette.sky);
     this.scene.fog = new THREE.FogExp2(palette.fogColor, palette.fogDensity);
+    this.skyDome = this._createSkyDome(palette);
+    this.scene.add(this.skyDome);
 
     // Floating Origin container: gameplay stays 64-bit world space; GPU always renders near (0,0,0)!
     this.worldRoot = new THREE.Group();
@@ -95,11 +98,16 @@ class GameApp {
       this.collision,
       this.propFactory,
       {
-        onChunkLoaded: (chunkKey, pois, palKey) => this._onChunkLoaded(chunkKey, pois, palKey),
+        onChunkLoaded: (chunkKey, pois, palKey, fieldPacks) =>
+          this._onChunkLoaded(chunkKey, pois, palKey, fieldPacks),
         onChunkUnloaded: (chunkKey) => this._onChunkUnloaded(chunkKey),
       }
     );
     this.regionManager.initMacroWorld(this.macro);
+
+    // Layer 3b: Deterministic irregular-spacing roaming monster packs strictly on valid ground
+    this.fieldMonsterPacks = generateFieldMonsterPacks(this.macro, this.terrain);
+    this.regionManager.setFieldMonsterPacks(this.fieldMonsterPacks);
 
     this.player = new Player(
       this.worldRoot,
@@ -184,6 +192,7 @@ class GameApp {
     this.input = { forward: false, backward: false, left: false, right: false };
     this.activeBonfire = startBonfire ? { position: new THREE.Vector3(startBonfire.x, 0, startBonfire.z) } : null;
     this.deathRespawnTimer = 0;
+    this.lastBgmText = '';
     this.clock = new THREE.Clock();
     this.elapsedTime = 0;
 
@@ -219,6 +228,37 @@ class GameApp {
     }
   }
 
+  _createSkyDome(palette) {
+    const geom = new THREE.SphereGeometry(980, 20, 14);
+    const pos = geom.attributes.position;
+    const colors = new Float32Array(pos.count * 3);
+    const cZenith = new THREE.Color(palette.skyZenith ?? 0x3b80d8);
+    const cMid = new THREE.Color(palette.skyMid ?? 0x76b4ec);
+    const cHorizon = new THREE.Color(palette.skyHorizon ?? 0xc4e0f5);
+    const tmp = new THREE.Color();
+
+    for (let i = 0; i < pos.count; i++) {
+      const ny = Math.max(0, Math.min(1, pos.getY(i) / 980));
+      if (ny < 0.28) {
+        tmp.copy(cHorizon).lerp(cMid, ny / 0.28);
+      } else {
+        tmp.copy(cMid).lerp(cZenith, (ny - 0.28) / 0.72);
+      }
+      colors[i * 3] = tmp.r;
+      colors[i * 3 + 1] = tmp.g;
+      colors[i * 3 + 2] = tmp.b;
+    }
+    geom.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+    const mat = new THREE.MeshBasicMaterial({
+      vertexColors: true,
+      side: THREE.BackSide,
+      fog: false,
+      depthWrite: false,
+    });
+    return new THREE.Mesh(geom, mat);
+  }
+
   _setupLights(palette) {
     const ambient = new THREE.AmbientLight(palette.ambientLight, palette.ambientIntensity);
     this.scene.add(ambient);
@@ -227,22 +267,22 @@ class GameApp {
     this.scene.add(hemi);
 
     this.sunLight = new THREE.DirectionalLight(palette.sunColor, palette.sunIntensity);
-    this.sunLight.position.set(48, 76, 40);
+    this.sunLight.position.set(46, 76, 38);
     this.sunLight.castShadow = true;
-    this.sunLight.shadow.mapSize.set(2048, 2048);
-    this.sunLight.shadow.camera.near = 5;
-    this.sunLight.shadow.camera.far = 220;
-    const d = 68;
+    this.sunLight.shadow.mapSize.set(1024, 1024);
+    this.sunLight.shadow.camera.near = 8;
+    this.sunLight.shadow.camera.far = 195;
+    const d = 46;
     this.sunLight.shadow.camera.left = -d;
     this.sunLight.shadow.camera.right = d;
     this.sunLight.shadow.camera.top = d;
     this.sunLight.shadow.camera.bottom = -d;
-    this.sunLight.shadow.bias = -0.0005;
+    this.sunLight.shadow.bias = -0.0006;
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
   }
 
-  _onChunkLoaded(chunkKey, pois, paletteKey) {
+  _onChunkLoaded(chunkKey, pois, paletteKey, fieldPacks = []) {
     this.interactables.spawnForChunkPois(chunkKey, pois, paletteKey);
 
     const spawned = [];
@@ -256,25 +296,33 @@ class GameApp {
       worldLevel: this.stats.worldLevel,
     };
 
+    const spawnPack = (prefix, enc) => {
+      for (let idx = 0; idx < (enc.enemies || []).length; idx++) {
+        const eDef = enc.enemies[idx];
+        const factory = ENEMY_FACTORIES[eDef.archetype];
+        if (!factory) continue;
+        const enemy = factory(
+          {
+            ...eDef,
+            uid: `${prefix}:${enc.id}:${idx}`,
+            encounterId: enc.id,
+            leashRadius: enc.leashRadius,
+          },
+          deps
+        );
+        spawned.push(enemy);
+        this.enemies.push(enemy);
+      }
+    };
+
     for (const poi of pois || []) {
       for (const enc of poi.encounters || []) {
-        for (let idx = 0; idx < (enc.enemies || []).length; idx++) {
-          const eDef = enc.enemies[idx];
-          const factory = ENEMY_FACTORIES[eDef.archetype];
-          if (!factory) continue;
-          const enemy = factory(
-            {
-              ...eDef,
-              uid: `${poi.id}:${enc.id}:${idx}`,
-              encounterId: enc.id,
-              leashRadius: enc.leashRadius,
-            },
-            deps
-          );
-          spawned.push(enemy);
-          this.enemies.push(enemy);
-        }
+        spawnPack(poi.id, enc);
       }
+    }
+
+    for (const pack of fieldPacks || []) {
+      spawnPack('field', pack);
     }
 
     this.chunkEnemies.set(chunkKey, spawned);
@@ -343,6 +391,7 @@ class GameApp {
           playerPos: this.player.position,
           playerYaw: this.player.yaw,
           discoveredBonfires: this.interactables.discoveredBonfires,
+          fieldMonsterPacks: this.fieldMonsterPacks,
         });
         return;
       }
@@ -692,28 +741,36 @@ class GameApp {
     this.regionManager.updateAnimatedProps(this.elapsedTime, dt);
 
     const zoneInfo = this.regionManager.getZoneAt(this.player.position.x, this.player.position.z);
-    this.audio.setTargetTrack(zoneInfo?.zone?.bgm || 'meadow');
+    const activeBoss = this.enemies.find((e) => e.isBoss && e.isEngaged());
+
+    // Dynamic Boss Battle BGM overrides zone BGM smoothly!
+    const desiredBgm = activeBoss ? 'boss' : zoneInfo?.zone?.bgm || 'meadow';
+    this.audio.setTargetTrack(desiredBgm);
     this.audio.update(dt);
-    if (this.bgmStatusEl) {
-      this.bgmStatusEl.textContent = `♪ ${this.audio.getCurrentTrackLabel()}`;
+    const bgmText = `♪ ${this.audio.getCurrentTrackLabel()}`;
+    if (this.bgmStatusEl && bgmText !== this.lastBgmText) {
+      this.lastBgmText = bgmText;
+      this.bgmStatusEl.textContent = bgmText;
     }
 
-    // Directional shadow frustum tracks player in Floating-Origin render space
-    const rx = this.player.position.x - this.renderOrigin.x;
-    const ry = this.player.position.y;
-    const rz = this.player.position.z - this.renderOrigin.z;
-    this.sunLight.position.set(rx + 48, ry + 76, rz + 40);
+    // Directional shadow frustum tracks player in quantized 2u steps (eliminates shadow churn/shimmer)
+    const rx = Math.round((this.player.position.x - this.renderOrigin.x) * 0.5) * 2;
+    const ry = Math.round(this.player.position.y * 0.5) * 2;
+    const rz = Math.round((this.player.position.z - this.renderOrigin.z) * 0.5) * 2;
+    this.sunLight.position.set(rx + 46, ry + 76, rz + 38);
     this.sunLight.target.position.set(rx, ry, rz);
 
     this.cameraController.update(dt, this.player.position);
+    this.skyDome.position.copy(this.camera.position);
 
-    // HUD & Debug Overlay
-    this.hud.updatePlayer(this.player, this.stats, this.skillSystem);
+    // Throttled HUD & Debug Overlay updates (zero 60 FPS DOM thrashing)
+    this.hud.updatePlayer(this.player, this.stats, this.skillSystem, dt);
     this.hud.updateZone(zoneInfo, dt);
     this.hud.updateCompass(
       this.cameraController.getForwardXZ(),
       this.player.position,
-      this.poiMarkers
+      this.poiMarkers,
+      dt
     );
 
     const nearest = this.interactables.getNearestInteractable(this.player.position);
@@ -721,7 +778,6 @@ class GameApp {
       this._isAnyModalOpen() || this.player.dead ? null : this.interactables.getPromptText(nearest)
     );
 
-    const activeBoss = this.enemies.find((e) => e.isBoss && e.isEngaged());
     this.hud.updateBossBar(activeBoss || null);
 
     this.debugOverlay.update(rawDt || 0.016, {

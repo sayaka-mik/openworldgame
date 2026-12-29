@@ -64,6 +64,11 @@ export class HUD {
 
     this.currentZoneId = null;
     this.zoneBannerTimer = 0;
+    this.lastBuffsHtml = '';
+    this.lastCompassHtml = '';
+    this.lastPromptText = null;
+    this.compassTimer = 0;
+    this.uiTickTimer = 0;
 
     this.compassCardinals = [
       { label: 'N', angle: 0, cls: 'cardinal' },
@@ -116,7 +121,12 @@ export class HUD {
     }
   }
 
-  updatePlayer(player, stats, skillSystem) {
+  updatePlayer(player, stats, skillSystem, dt = 0.016) {
+    // Throttle DOM mutations to ~15 Hz to eliminate 60 FPS layout/GC thrashing
+    this.uiTickTimer += dt;
+    if (this.uiTickTimer < 0.065) return;
+    this.uiTickTimer = 0;
+
     this.levelEl.textContent = `LV. ${stats.level}`;
     this.wlEl.textContent = `WL ${stats.worldLevel}`;
     this.xpEl.textContent = `보유 XP ${stats.xp}`;
@@ -127,7 +137,7 @@ export class HUD {
     } else {
       const req = stats.requiredLevelXp;
       const pct = Math.max(0, Math.min(100, (stats.levelXp / req) * 100));
-      this.lvXpFill.style.width = `${pct}%`;
+      this.lvXpFill.style.width = `${pct.toFixed(1)}%`;
       this.lvXpText.textContent = `다음 레벨 ${stats.levelXp} / ${req}`;
     }
 
@@ -135,11 +145,11 @@ export class HUD {
     this.atkText.textContent = effAtk > stats.baseAtk ? `ATK ${stats.baseAtk} (${effAtk})` : `ATK ${stats.baseAtk}`;
 
     const hpPct = Math.max(0, Math.min(100, (player.hp / stats.maxHp) * 100));
-    this.hpFill.style.width = `${hpPct}%`;
+    this.hpFill.style.width = `${hpPct.toFixed(1)}%`;
     this.hpText.textContent = `${Math.ceil(player.hp)} / ${stats.maxHp}`;
 
     const stPct = Math.max(0, Math.min(100, (player.stamina / PLAYER_CONFIG.MAX_STAMINA) * 100));
-    this.stFill.style.width = `${stPct}%`;
+    this.stFill.style.width = `${stPct.toFixed(1)}%`;
     this.stText.textContent = `${Math.floor(player.stamina)} / ${PLAYER_CONFIG.MAX_STAMINA}`;
 
     this.matCrystal.textContent = `${stats.materials.turbidCrystal}`;
@@ -147,7 +157,7 @@ export class HUD {
     this.matCore.textContent = `${stats.materials.giantCore}`;
     this.matKills.textContent = `${stats.totalKills}`;
 
-    // Active buff chips
+    // Active buff chips (only touch DOM when changed)
     const buffs = [];
     if (skillSystem.enchantTimer > 0) {
       buffs.push(`<span class="buff-chip flash">인챈트 +35% ${skillSystem.enchantTimer.toFixed(1)}s</span>`);
@@ -163,7 +173,11 @@ export class HUD {
     if (skillSystem.constructs.length > 0) {
       buffs.push(`<span class="buff-chip flash">검인형 ×${skillSystem.constructs.length}</span>`);
     }
-    this.buffsEl.innerHTML = buffs.join('');
+    const buffsHtml = buffs.join('');
+    if (buffsHtml !== this.lastBuffsHtml) {
+      this.lastBuffsHtml = buffsHtml;
+      this.buffsEl.innerHTML = buffsHtml;
+    }
 
     // Skill bar slots dynamically mapped to [1], [2], [E], [Q]
     const bindings = stats.getActiveKeyBindings();
@@ -172,11 +186,14 @@ export class HUD {
       const meta = SKILL_META[skillKey];
       const slot = this.hotkeySlots[hk];
 
-      slot.root.dataset.skill = skillKey;
-      slot.lv.textContent = `Lv.${stats.skills[skillKey]}`;
-      slot.glyph.textContent = meta.glyph;
-      slot.glyph.className = `skill-glyph glyph-${skillKey}`;
-      slot.name.textContent = meta.name;
+      if (slot.root.dataset.skill !== skillKey) {
+        slot.root.dataset.skill = skillKey;
+        slot.glyph.textContent = meta.glyph;
+        slot.glyph.className = `skill-glyph glyph-${skillKey}`;
+        slot.name.textContent = meta.name;
+      }
+      const lvStr = `Lv.${stats.skills[skillKey]}`;
+      if (slot.lv.textContent !== lvStr) slot.lv.textContent = lvStr;
 
       const cd = skillSystem.cooldowns[skillKey];
       if (cd > 0.05) {
@@ -195,13 +212,17 @@ export class HUD {
 
     const energy = Math.floor(skillSystem.energy);
     const ePct = Math.max(0, Math.min(100, (skillSystem.energy / SKILL_ENERGY_CONFIG.MAX_ENERGY) * 100));
-    this.ultEnergyFill.style.height = `${ePct}%`;
+    this.ultEnergyFill.style.height = `${ePct.toFixed(1)}%`;
     const ultReady = skillSystem.energy >= SKILL_ENERGY_CONFIG.MAX_ENERGY && skillSystem.cooldowns.judgment <= 0;
     this.ultEnergyText.textContent = ultReady ? 'READY!' : `${energy} / 100`;
     this.hotkeySlots.Q.root.classList.toggle('ult-ready', ultReady);
   }
 
-  updateCompass(cameraForwardXZ, playerPos, poiMarkers) {
+  updateCompass(cameraForwardXZ, playerPos, poiMarkers, dt = 0.016) {
+    this.compassTimer += dt;
+    if (this.compassTimer < 0.065) return;
+    this.compassTimer = 0;
+
     const camBearing = Math.atan2(cameraForwardXZ.x, -cameraForwardXZ.z);
     const fovSpan = Math.PI * 0.92;
     const marks = [];
@@ -229,10 +250,16 @@ export class HUD {
       }
     }
 
-    this.compassTrack.innerHTML = marks.join('');
+    const html = marks.join('');
+    if (html !== this.lastCompassHtml) {
+      this.lastCompassHtml = html;
+      this.compassTrack.innerHTML = html;
+    }
   }
 
   updateInteractPrompt(promptText) {
+    if (promptText === this.lastPromptText) return;
+    this.lastPromptText = promptText;
     if (!promptText) {
       this.interactPrompt.classList.add('hidden');
       return;

@@ -5,16 +5,19 @@
 export const PALETTES = {
   dawnMeadow: {
     name: 'Dawn Meadow',
-    sky: 0xa6b9c8,
-    fogColor: 0xa2b5c4,
-    fogDensity: 0.0023, // Spacious horizon mist (~450-650u open sightlines)
-    ambientLight: 0xdbe6ef,
-    ambientIntensity: 0.74,
-    hemiSky: 0xc5d8e6,
-    hemiGround: 0x576353,
-    hemiIntensity: 0.6,
-    sunColor: 0xfff1dc,
-    sunIntensity: 1.28,
+    sky: 0x7cb8ec,
+    skyZenith: 0x3b80d8,
+    skyMid: 0x76b4ec,
+    skyHorizon: 0xc4e0f5,
+    fogColor: 0xbad8f0,
+    fogDensity: 0.0019, // Clear azure-tinted horizon mist (~500-700u open sightlines)
+    ambientLight: 0xdceafb,
+    ambientIntensity: 0.72,
+    hemiSky: 0x9ed0fa,
+    hemiGround: 0x576752,
+    hemiIntensity: 0.65,
+    sunColor: 0xfff5e4,
+    sunIntensity: 1.36,
     // Terrain vertex colors
     grassLow: 0x5d7056,
     grassMid: 0x718565,

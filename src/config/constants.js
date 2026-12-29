@@ -2,7 +2,7 @@ export const WORLD_CONFIG = {
   CHUNK_SIZE: 160,
   REGION_SIZE: 160,
   REGION_HALF: 80,
-  TERRAIN_SEGMENTS: 64, // 2.5u crisp low-poly grid per 160x160 chunk (5x5 active chunks = fast 60 FPS)
+  TERRAIN_SEGMENTS: 48, // Crisp 3.33u flat-shaded facets (44% lighter GPU/CPU load across 5x5 chunks)
   ACTIVE_CHUNK_RADIUS: 2, // 5x5 grid around player (~800x800u live streaming window)
   ACTIVE_REGION_RADIUS: 2,
   FLOATING_ORIGIN_THRESHOLD: 320, // Snap GPU render origin whenever player drifts >320u
