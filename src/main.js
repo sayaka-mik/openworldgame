@@ -475,6 +475,7 @@ class GameApp {
 
   _syncModalState() {
     const open = this._isAnyModalOpen();
+    document.body.classList.toggle('modal-open', open);
     if (open && this.mobileControls) {
       this.mobileControls.resetTransient();
       this.mobileControls.closeCameraPopover();

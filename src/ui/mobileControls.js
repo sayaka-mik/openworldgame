@@ -60,6 +60,9 @@ export class MobileControls {
     this.touchToggleBtn = document.getElementById('btn-touch-toggle');
     this.hudCollapseBtn = document.getElementById('btn-hud-collapse');
     this.hudExpandBtn = document.getElementById('btn-hud-expand');
+    this.miniMapBtn = document.getElementById('btn-mini-map');
+    this.miniGrowthBtn = document.getElementById('btn-mini-growth');
+    this.statusPill = document.getElementById('player-status-pill');
 
     // Mobile arc skill buttons keyed by hotkey [1, 2, E, Q]
     this.mobileSkillBtns = {};
@@ -318,6 +321,9 @@ export class MobileControls {
     bindClick(this.touchToggleBtn, () => this.setTouchMode(!this.touchMode, true));
     bindClick(this.hudCollapseBtn, () => this.setTopHudCollapsed(true, true));
     bindClick(this.hudExpandBtn, () => this.setTopHudCollapsed(false, true));
+    bindClick(this.miniMapBtn, () => this.callbacks.onOpenMap && this.callbacks.onOpenMap());
+    bindClick(this.miniGrowthBtn, () => this.callbacks.onOpenGrowth && this.callbacks.onOpenGrowth());
+    bindClick(this.statusPill, () => this.callbacks.onOpenGrowth && this.callbacks.onOpenGrowth());
 
     if (this.camPopover) {
       this.camPopover.addEventListener('pointerdown', (e) => e.stopPropagation());

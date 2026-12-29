@@ -3011,3 +3011,425 @@ body.top-hud-collapsed .hud-expand-pill {
   color: #1a1e24;
   font-weight: 900;
 }
+
+/* =========================================================
+   STEP 18: HUD ULTRA-SLIMMING, BOSS BAR CLEANUP &
+   1-SCREEN DUAL-SCROLL GROWTH MODAL OVERHAUL
+   ========================================================= */
+
+/* Hide touch controls cleanly whenever any modal/dialogue is open */
+body.modal-open .mobile-controls-layer {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+/* 1. Top-Left Ultra-Slim 1-Line Adventurer Pill */
+.player-status {
+  width: auto !important;
+  min-width: 146px;
+  padding: 5px 10px 6px !important;
+  border-radius: 10px;
+  background: rgba(13, 20, 28, 0.72);
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.status-row-slim {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 4px;
+}
+
+.player-status .level-xp-track {
+  height: 3px;
+  margin-bottom: 0;
+}
+
+/* 2. Slim Quest Tracker tucked directly below 1-line status pill */
+.quest-tracker-chip {
+  top: calc(52px + env(safe-area-inset-top, 0px)) !important;
+  max-width: min(194px, 44vw) !important;
+  padding: 4px 8px !important;
+  background: rgba(13, 20, 28, 0.72);
+}
+
+.qt-title {
+  font-size: 10px !important;
+}
+
+.qt-goal {
+  font-size: 10px !important;
+}
+
+/* 3. Top-Center Slim Strip & High-Docked Non-Blocking Boss Bar */
+.top-center {
+  gap: 4px !important;
+}
+
+.day-time-chip {
+  margin-bottom: 0 !important;
+  padding: 3px 10px !important;
+  font-size: 11px !important;
+  background: rgba(13, 19, 27, 0.68);
+}
+
+.compass-bar {
+  height: 22px !important;
+  background: rgba(13, 20, 28, 0.66);
+}
+
+.boss-bar {
+  width: min(320px, 100%) !important;
+  padding: 4px 10px 6px !important;
+  border-radius: 8px;
+  background: rgba(18, 16, 22, 0.82);
+}
+
+.boss-header {
+  margin-bottom: 3px !important;
+}
+
+.boss-name {
+  font-size: 11.5px !important;
+}
+
+.boss-hp-num {
+  font-size: 10.5px !important;
+}
+
+.boss-track {
+  height: 6px !important;
+}
+
+/* During Boss fights, tuck Compass & Zone Banner away so Boss HP stays cleanly at top edge */
+body.boss-active .compass-bar,
+body.boss-active .zone-banner {
+  display: none !important;
+}
+
+/* 4. Slim Translucent Combat Toasts (max 2, never crowds right buttons) */
+.toast-stack {
+  gap: 4px !important;
+  max-width: min(260px, 56vw) !important;
+}
+
+body.touch-mode .toast-stack {
+  top: calc(56px + env(safe-area-inset-top, 0px)) !important;
+}
+
+.toast-item {
+  padding: 4px 9px !important;
+  font-size: 11px !important;
+  background: rgba(14, 20, 28, 0.72) !important;
+  backdrop-filter: blur(4px);
+}
+
+/* 5. Collapsed Top HUD -> Floating Mini 3-Button Interactive Dock (Map / Growth / Expand) */
+.hud-collapsed-dock {
+  position: fixed;
+  top: calc(10px + env(safe-area-inset-top, 0px));
+  right: calc(12px + env(safe-area-inset-right, 0px));
+  z-index: 18;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 6px;
+  border-radius: 999px;
+  border: 1px solid rgba(186, 214, 232, 0.34);
+  background: rgba(13, 19, 28, 0.78);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.34);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-10px);
+  pointer-events: none;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+body.top-hud-collapsed .hud-collapsed-dock {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+.mini-dock-btn {
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.08);
+  color: #edf4f8;
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.mini-dock-btn.accent {
+  border-color: rgba(240, 196, 108, 0.5);
+  background: rgba(240, 196, 108, 0.18);
+  color: #fce5a6;
+}
+
+.mini-dock-btn:active {
+  transform: scale(0.93);
+}
+
+/* Keep top-center cleanly centered between slim top-left pill & top-right toolbar on mobile */
+@media (max-width: 960px) {
+  .top-center {
+    left: 41.5% !important;
+    width: min(230px, 31vw) !important;
+  }
+
+  .player-status {
+    min-width: 128px;
+    padding: 4px 8px 5px !important;
+  }
+
+  .status-row-slim {
+    gap: 5px;
+    margin-bottom: 3px;
+  }
+
+  .quest-tracker-chip {
+    top: calc(46px + env(safe-area-inset-top, 0px)) !important;
+  }
+
+  .dialogue-card {
+    width: min(560px, 92vw);
+    padding: 10px 14px;
+    gap: 7px;
+  }
+
+  .dialogue-body {
+    font-size: 12.5px;
+    line-height: 1.48;
+  }
+}
+
+/* 6. Growth Modal 1-Screen Compact Fixed-Height Flex + Dual Independent Column Scroll */
+.stat-card {
+  width: min(960px, 96vw) !important;
+  height: min(92dvh, 720px);
+  max-height: 92dvh !important;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden !important;
+  padding: 10px 14px !important;
+  gap: 8px;
+}
+
+.stat-topbar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  flex-wrap: wrap;
+}
+
+.stat-topbar .modal-tab-bar {
+  margin-bottom: 0;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
+.stat-topbar .modal-tab-btn {
+  flex: 0 0 auto;
+  padding: 6px 12px;
+  font-size: 12px;
+}
+
+.stat-ribbon {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  min-width: 0;
+}
+
+.rib-chip {
+  font-size: 11px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #dce8ef;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.rib-chip.lv strong { color: var(--accent); }
+.rib-chip.sp strong { color: var(--xp-color); }
+.rib-chip.sub { color: var(--text-muted); font-size: 10.5px; }
+
+.compact-close {
+  padding: 5px 12px !important;
+  font-size: 12px !important;
+  flex-shrink: 0;
+}
+
+.cap-inline {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-left: 6px;
+}
+
+#stat-modal .modal-columns {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  gap: 12px;
+}
+
+.modal-scroll-col {
+  min-height: 0;
+  height: 100%;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  padding-right: 4px;
+}
+
+/* Compact Skill & Panel density so 2~3 cards & Forge fit immediately without wasted space */
+#stat-modal .section-head {
+  margin-bottom: 6px;
+}
+
+#stat-modal .section-head h3 {
+  font-size: 13px;
+}
+
+#stat-modal .skill-upgrade-list {
+  gap: 7px;
+}
+
+#stat-modal .skill-card {
+  padding: 8px 10px;
+}
+
+#stat-modal .skill-card-top {
+  margin-bottom: 4px;
+}
+
+#stat-modal .skill-card-desc {
+  font-size: 11px;
+  margin-bottom: 4px;
+}
+
+#stat-modal .skill-next-hint {
+  font-size: 10.5px;
+  padding: 3px 7px;
+  margin-bottom: 4px;
+}
+
+#stat-modal .milestone-tag {
+  font-size: 10px;
+}
+
+#stat-modal .panel-box {
+  padding: 9px 11px;
+}
+
+#stat-modal .modal-col-right {
+  gap: 8px;
+}
+
+/* Compact Inline 3-Chip Forge Stats (fits full Forge + Enhance button on 390px tall phone!) */
+.forge-stat-chips {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+  margin: 6px 0;
+}
+
+.forge-stat-chip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.055);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+.forge-stat-chip strong {
+  font-size: 12px;
+  color: #ffe399;
+}
+
+#stat-modal .art-bag-list {
+  max-height: none;
+  overflow-y: visible;
+}
+
+/* Mobile Landscape tight tuning for Growth Modal (390px~430px height) */
+@media (orientation: landscape) and (max-height: 520px) {
+  .stat-card {
+    height: 94dvh !important;
+    max-height: 94dvh !important;
+    padding: 7px 10px !important;
+    gap: 6px;
+  }
+
+  .stat-topbar {
+    gap: 6px;
+    padding-bottom: 5px;
+  }
+
+  .stat-topbar .modal-tab-btn {
+    padding: 4px 9px;
+    font-size: 11px;
+  }
+
+  .rib-chip {
+    font-size: 10px;
+    padding: 2px 6px;
+  }
+
+  .rib-chip.sub {
+    display: none;
+  }
+
+  #stat-modal .modal-columns {
+    grid-template-columns: 1.18fr 1fr !important;
+    gap: 9px;
+  }
+
+  .art-slot-card {
+    padding: 6px 7px;
+  }
+
+  .art-mini-stats {
+    font-size: 9.8px;
+  }
+
+  .forge-hint,
+  .art-protect-row,
+  .art-result-banner {
+    padding: 4px 7px;
+    margin-bottom: 5px;
+    font-size: 10.8px;
+  }
+
+  .forge-cost-row {
+    margin-bottom: 5px;
+  }
+
+  .forge-exec-btn {
+    padding: 7px 10px;
+    font-size: 12px;
+  }
+}

@@ -143,11 +143,11 @@ export class StatModal {
     const rc = s.rankConfig;
 
     this.charLevelEl.textContent = `Lv.${s.level}`;
-    this.charStatsEl.textContent = `MaxHP ${s.maxHp} · BaseATK ${s.baseAtk}`;
+    this.charStatsEl.textContent = `HP ${s.maxHp} · ATK ${s.baseAtk}`;
     this.xpEl.textContent = `${s.skillPoints} SP`;
-    this.nextLvEl.textContent = `다음 레벨: ${s.levelXp} / ${s.requiredLevelXp} XP (레벨업 시 +1 SP)`;
+    this.nextLvEl.textContent = `XP ${s.levelXp}/${s.requiredLevelXp}`;
     this.rankWlEl.textContent = `Rank ${s.ascensionRank} · WL ${s.worldLevel}`;
-    this.capInfoEl.textContent = `개별 상한 Lv.${rc.maxSingle} · 총합 ${s.totalSkillLevels} / ${rc.maxTotal}`;
+    this.capInfoEl.textContent = `상한 Lv.${rc.maxSingle} · 총합 ${s.totalSkillLevels}/${rc.maxTotal}`;
 
     if (this.tabArtCountEl && this.artifactSystem) {
       const eqCount = ARTIFACT_SLOTS.filter((sl) => Boolean(this.artifactSystem.equipped[sl])).length;
@@ -502,7 +502,7 @@ export class StatModal {
     const statsRows = art.stats
       .map(
         (st) =>
-          `<div class="forge-stat-row"><span>${ARTIFACT_STAT_META[st.key].label}</span><strong>${formatStatValue(
+          `<div class="forge-stat-chip"><span>${ARTIFACT_STAT_META[st.key].label}</span><strong>${formatStatValue(
             st.key,
             st.value
           )}</strong></div>`
@@ -535,7 +535,7 @@ export class StatModal {
         <span class="rarity-pill rarity-${art.rarity}">${rMeta.label}</span>
       </div>
       ${bannerHtml}
-      <div class="forge-stat-list">${statsRows}</div>
+      <div class="forge-stat-chips">${statsRows}</div>
       ${lv3Hint}
       <div class="forge-cost-row">${costHtml}</div>
       ${protectHtml}

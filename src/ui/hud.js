@@ -106,15 +106,19 @@ export class HUD {
   }
 
   showToast(text, kind = '') {
+    // Step 18: Keep combat screen uncluttered — max 2 slim toasts, fast 1.55s auto-dismiss
+    while (this.toastStack.children.length >= 2) {
+      this.toastStack.firstElementChild.remove();
+    }
     const el = document.createElement('div');
     el.className = `toast-item ${kind}`.trim();
     el.textContent = text;
     this.toastStack.appendChild(el);
     setTimeout(() => {
       el.style.opacity = '0';
-      el.style.transition = 'opacity 0.28s ease';
-      setTimeout(() => el.remove(), 300);
-    }, 2600);
+      el.style.transition = 'opacity 0.24s ease';
+      setTimeout(() => el.remove(), 250);
+    }, 1550);
   }
 
   showZoneBanner(regionName, zoneName) {
@@ -179,16 +183,18 @@ export class HUD {
 
     if (stats.level >= PROGRESSION_CONFIG.MAX_CHAR_LEVEL) {
       this.lvXpFill.style.width = '100%';
-      this.lvXpText.textContent = 'MAX LEVEL';
+      if (this.lvXpText) this.lvXpText.textContent = 'MAX LEVEL';
     } else {
       const req = stats.requiredLevelXp;
       const pct = Math.max(0, Math.min(100, (stats.levelXp / req) * 100));
       this.lvXpFill.style.width = `${pct.toFixed(1)}%`;
-      this.lvXpText.textContent = `다음 레벨 ${stats.levelXp} / ${req}`;
+      if (this.lvXpText) this.lvXpText.textContent = `다음 레벨 ${stats.levelXp} / ${req}`;
     }
 
-    const effAtk = Math.round(stats.baseAtk * (skillSystem ? skillSystem.getDamageMultiplier(true) : 1));
-    this.atkText.textContent = effAtk > stats.baseAtk ? `ATK ${stats.baseAtk} (${effAtk})` : `ATK ${stats.baseAtk}`;
+    if (this.atkText) {
+      const effAtk = Math.round(stats.baseAtk * (skillSystem ? skillSystem.getDamageMultiplier(true) : 1));
+      this.atkText.textContent = effAtk > stats.baseAtk ? `ATK ${stats.baseAtk} (${effAtk})` : `ATK ${stats.baseAtk}`;
+    }
 
     const hpPct = Math.max(0, Math.min(100, (player.hp / stats.maxHp) * 100));
     this.hpFill.style.width = `${hpPct.toFixed(1)}%`;
@@ -198,10 +204,10 @@ export class HUD {
     this.stFill.style.width = `${stPct.toFixed(1)}%`;
     this.stText.textContent = `${Math.floor(player.stamina)} / ${PLAYER_CONFIG.MAX_STAMINA}`;
 
-    this.matCrystal.textContent = `${stats.materials.turbidCrystal}`;
-    this.matMark.textContent = `${stats.materials.raiderMark}`;
-    this.matCore.textContent = `${stats.materials.giantCore}`;
-    this.matKills.textContent = `${stats.totalKills}`;
+    if (this.matCrystal) this.matCrystal.textContent = `${stats.materials.turbidCrystal}`;
+    if (this.matMark) this.matMark.textContent = `${stats.materials.raiderMark}`;
+    if (this.matCore) this.matCore.textContent = `${stats.materials.giantCore}`;
+    if (this.matKills) this.matKills.textContent = `${stats.totalKills}`;
 
     // Active buff chips (only touch DOM when changed)
     const buffs = [];
@@ -371,9 +377,11 @@ export class HUD {
   updateBossBar(boss) {
     if (!boss || !boss.isEngaged()) {
       this.bossBar.classList.add('hidden');
+      document.body.classList.remove('boss-active');
       return;
     }
     this.bossBar.classList.remove('hidden');
+    document.body.classList.add('boss-active');
     this.bossName.textContent = `Lv.${boss.level} ${boss.name}`;
     this.bossHpNum.textContent = `${Math.ceil(boss.hp)} / ${boss.maxHp}`;
     const pct = Math.max(0, Math.min(100, (boss.hp / boss.maxHp) * 100));

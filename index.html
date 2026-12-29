@@ -45,29 +45,15 @@
 
     <!-- HUD Layer -->
     <div id="hud">
-      <!-- Top Left: Compact Adventurer Summary (HP/ST moved above character head) -->
-      <div class="hud-panel player-status">
-        <div class="status-header">
-          <div class="level-group">
-            <span class="level-badge" id="hud-level">LV. 1</span>
-            <span class="wl-badge" id="hud-wl">WL 0</span>
-          </div>
+      <!-- Top Left: Ultra-Slim 1-Line Adventurer Pill (materials & ATK live in Growth Menu) -->
+      <div class="hud-panel player-status" id="player-status-pill" title="클릭하여 성장 메뉴 열기">
+        <div class="status-row-slim">
+          <span class="level-badge" id="hud-level">LV. 1</span>
+          <span class="wl-badge" id="hud-wl">WL 0</span>
           <span class="xp-display" id="hud-xp">SP 1</span>
         </div>
-
         <div class="level-xp-track">
           <div class="level-xp-fill" id="hud-lv-xp-fill"></div>
-        </div>
-        <div class="level-xp-meta">
-          <span id="hud-lv-xp-text">다음 레벨 0 / 180</span>
-          <span id="hud-atk-text">ATK 20</span>
-        </div>
-
-        <div class="mat-strip" id="hud-mats">
-          <span>결정 <strong id="hud-mat-crystal">0</strong></span>
-          <span>표식 <strong id="hud-mat-mark">0</strong></span>
-          <span>핵 <strong id="hud-mat-core">0</strong></span>
-          <span>처치 <strong id="hud-mat-kills">0</strong></span>
         </div>
       </div>
 
@@ -212,11 +198,12 @@
         </div>
       </div>
 
-      <!-- Center Reticle & Floating Notifications -->
-      <button class="hud-expand-pill" id="btn-hud-expand" type="button" title="상단 HUD 펼치기">
-        <span>▼</span>
-        <span>상단 UI</span>
-      </button>
+      <!-- Floating Mini Dock when Top HUD is Collapsed (keeps Map & Growth 1-tap away!) -->
+      <div class="hud-collapsed-dock" id="hud-collapsed-dock">
+        <button class="mini-dock-btn" id="btn-mini-map" type="button" title="월드 지도 (M)">지도</button>
+        <button class="mini-dock-btn accent" id="btn-mini-growth" type="button" title="성장 메뉴 (F)">성장</button>
+        <button class="mini-dock-btn" id="btn-hud-expand" type="button" title="상단 HUD 펼치기">▼ UI</button>
+      </div>
 
       <div class="reticle" id="hud-reticle"></div>
       <div class="toast-stack" id="toast-stack"></div>
@@ -399,58 +386,44 @@
       </div>
     </div>
 
-    <!-- Anytime Growth / Ascension / World Level Modal [F] -->
+    <!-- Anytime Growth / Ascension / Artifacts Modal [F] (Step 18 Compact 1-Screen Dual-Scroll Layout) -->
     <div class="modal-backdrop hidden" id="stat-modal">
       <div class="stat-card">
-        <div class="stat-card-header">
-          <div>
-            <div class="stat-eyebrow">모험가 성장 메뉴 · [F] 또는 상단 [성장] 버튼</div>
-            <h2 class="stat-title">스킬 성장 · 돌파 · 성유물</h2>
+        <div class="stat-topbar">
+          <div class="modal-tab-bar" role="tablist">
+            <button class="modal-tab-btn active" id="tab-btn-skills" type="button">
+              ✦ 스킬 · 돌파
+            </button>
+            <button class="modal-tab-btn" id="tab-btn-artifacts" type="button">
+              ❖ 성유물 · 강화 <span class="tab-count-pill" id="tab-art-count">0/3</span>
+            </button>
           </div>
-          <button class="close-btn" id="stat-close-btn" type="button">닫기</button>
-        </div>
 
-        <div class="modal-tab-bar" role="tablist">
-          <button class="modal-tab-btn active" id="tab-btn-skills" type="button">
-            ✦ 스킬 · 돌파 · 월드 등급
-          </button>
-          <button class="modal-tab-btn" id="tab-btn-artifacts" type="button">
-            ❖ 성유물 · 무한 강화 <span class="tab-count-pill" id="tab-art-count">0/3</span>
-          </button>
-        </div>
+          <div class="stat-ribbon">
+            <span class="rib-chip lv"><strong id="modal-char-level">Lv.1</strong></span>
+            <span class="rib-chip"><span id="modal-char-stats">HP 100 · ATK 20</span></span>
+            <span class="rib-chip sp"><strong id="modal-xp">1 SP</strong></span>
+            <span class="rib-chip"><strong id="modal-rank-wl">Rank 0 · WL 0</strong></span>
+            <span class="rib-chip sub" id="modal-next-lv">XP 0/180</span>
+          </div>
 
-        <div class="stat-summary-bar">
-          <div class="summary-item">
-            <span class="summary-label">캐릭터 레벨 (자동 성장)</span>
-            <strong id="modal-char-level">Lv.1</strong>
-            <span class="summary-sub" id="modal-char-stats">MaxHP 100 · BaseATK 20</span>
-          </div>
-          <div class="summary-item">
-            <span class="summary-label">보유 스킬 포인트 (SP)</span>
-            <strong id="modal-xp">1 SP</strong>
-            <span class="summary-sub" id="modal-next-lv">다음 레벨: 0 / 180 XP (레벨업 시 +1 SP)</span>
-          </div>
-          <div class="summary-item">
-            <span class="summary-label">돌파 / 월드 등급</span>
-            <strong id="modal-rank-wl">Rank 0 · WL 0</strong>
-            <span class="summary-sub" id="modal-cap-info">개별 Lv.4 · 총합 4 / 7</span>
-          </div>
+          <button class="close-btn compact-close" id="stat-close-btn" type="button">닫기</button>
         </div>
 
         <div class="modal-columns" id="panel-tab-skills">
-          <!-- Left: 4 Skills Upgrade + Free Reset -->
-          <div class="modal-col-left">
+          <!-- Left: 4 Skills Upgrade + Free Reset (Independent Scroll) -->
+          <div class="modal-col-left modal-scroll-col">
             <div class="section-head">
-              <h3>스킬 강화</h3>
+              <h3>스킬 강화 <span class="cap-inline" id="modal-cap-info">상한 Lv.4 · 총합 4/7</span></h3>
               <button class="secondary-btn compact-btn" id="modal-reset-skills-btn" type="button">
-                스킬 포인트 무료 초기화
+                무료 초기화
               </button>
             </div>
             <div class="skill-upgrade-list" id="modal-skill-list"></div>
           </div>
 
-          <!-- Right: Ascension Rank + World Level + Actions -->
-          <div class="modal-col-right">
+          <!-- Right: Ascension Rank + World Level + Actions (Independent Scroll) -->
+          <div class="modal-col-right modal-scroll-col">
             <div class="panel-box">
               <div class="section-head">
                 <h3>돌파 (Rank 0 → 3)</h3>
@@ -485,9 +458,9 @@
           </div>
         </div>
 
-        <!-- Step 16: Artifacts 3-Slot, 2-Set Synergy & Infinite Enhance Tab -->
+        <!-- Step 16 + Step 18: Artifacts 3-Slot, 2-Set Synergy & Infinite Enhance Tab (Independent Dual-Scroll) -->
         <div class="modal-columns artifact-columns hidden" id="panel-tab-artifacts">
-          <div class="modal-col-left">
+          <div class="modal-col-left modal-scroll-col">
             <div class="section-head">
               <h3>장착 성유물 (3부위)</h3>
               <span class="trial-pill" id="art-trials-badge">일일 도전 3 / 3</span>
@@ -495,20 +468,20 @@
             <div class="art-slot-grid" id="art-equipped-slots"></div>
             <div class="art-set-banner" id="art-set-synergy"></div>
 
-            <div class="section-head" style="margin-top: 12px;">
+            <div class="section-head" style="margin-top: 8px;">
               <h3>성유물 가방</h3>
-              <span class="summary-sub" id="art-bag-count">보유 0개 · 마을 도전 제단에서 획득</span>
+              <span class="summary-sub" id="art-bag-count">보유 0개</span>
             </div>
             <div class="art-bag-list" id="art-bag-list"></div>
           </div>
 
-          <div class="modal-col-right">
+          <div class="modal-col-right modal-scroll-col">
             <div class="panel-box art-forge-box" id="art-forge-panel"></div>
 
             <div class="panel-box">
               <div class="section-head">
-                <h3>성유물 합산 스탯 (하드캡)</h3>
-                <span class="summary-sub">장착 + 2세트 반영</span>
+                <h3>합산 스탯 (하드캡)</h3>
+                <span class="summary-sub">장착 + 2세트</span>
               </div>
               <div class="art-totals-grid" id="art-totals-grid"></div>
             </div>
