@@ -220,7 +220,7 @@ export class HUD {
 
   updateCompass(cameraForwardXZ, playerPos, poiMarkers, dt = 0.016) {
     this.compassTimer += dt;
-    if (this.compassTimer < 0.065) return;
+    if (this.compassTimer < 0.08) return;
     this.compassTimer = 0;
 
     const camBearing = Math.atan2(cameraForwardXZ.x, -cameraForwardXZ.z);
@@ -235,19 +235,30 @@ export class HUD {
       }
     }
 
+    // Sort POIs by distance & prevent overlapping labels (min 18% bar spacing)
+    const visiblePois = [];
     for (const poi of poiMarkers) {
       const dx = poi.x - playerPos.x;
       const dz = poi.z - playerPos.z;
       const dist = Math.hypot(dx, dz);
-      if (dist < 6) continue;
+      if (dist < 14) continue;
       const bearing = Math.atan2(dx, -dz);
       const diff = wrapAngle(bearing - camBearing);
-      if (Math.abs(diff) <= fovSpan * 0.52) {
-        const pct = 50 + (diff / fovSpan) * 100;
-        marks.push(
-          `<span class="compass-mark ${poi.cls}" style="left:${pct.toFixed(1)}%">◆ ${poi.label}</span>`
-        );
+      if (Math.abs(diff) <= fovSpan * 0.48) {
+        visiblePois.push({ poi, dist, pct: 50 + (diff / fovSpan) * 100 });
       }
+    }
+    visiblePois.sort((a, b) => a.dist - b.dist);
+
+    const placedPct = [];
+    for (const item of visiblePois) {
+      const tooClose = placedPct.some((p) => Math.abs(p - item.pct) < 19);
+      if (tooClose) continue;
+      placedPct.push(item.pct);
+      marks.push(
+        `<span class="compass-mark ${item.poi.cls}" style="left:${item.pct.toFixed(1)}%">◆ ${item.poi.label}</span>`
+      );
+      if (placedPct.length >= 3) break;
     }
 
     const html = marks.join('');

@@ -45,7 +45,7 @@ class GameApp {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.06;
 
@@ -239,10 +239,10 @@ class GameApp {
 
     for (let i = 0; i < pos.count; i++) {
       const ny = Math.max(0, Math.min(1, pos.getY(i) / 980));
-      if (ny < 0.28) {
-        tmp.copy(cHorizon).lerp(cMid, ny / 0.28);
+      if (ny < 0.14) {
+        tmp.copy(cHorizon).lerp(cMid, ny / 0.14);
       } else {
-        tmp.copy(cMid).lerp(cZenith, (ny - 0.28) / 0.72);
+        tmp.copy(cMid).lerp(cZenith, Math.min(1, (ny - 0.14) / 0.42));
       }
       colors[i * 3] = tmp.r;
       colors[i * 3 + 1] = tmp.g;
@@ -342,24 +342,18 @@ class GameApp {
   _collectPoiMarkers() {
     this.poiMarkers = [];
     for (const poi of this.macro.pois || []) {
-      if (poi.bonfire) {
-        this.poiMarkers.push({
-          x: poi.bonfire.x,
-          z: poi.bonfire.z,
-          label: poi.bonfire.name.replace(' 화톳불', ''),
-          cls: 'poi-bonfire',
-        });
-      }
-      for (const lm of poi.landmarks || []) {
-        if (lm.label) {
-          this.poiMarkers.push({
-            x: lm.x,
-            z: lm.z,
-            label: lm.label,
-            cls: lm.compassClass || 'poi-pillar',
-          });
-        }
-      }
+      const cls =
+        poi.mapIcon === 'bonfire'
+          ? 'poi-bonfire'
+          : poi.mapIcon === 'pond' || poi.mapIcon === 'boss'
+            ? 'poi-pillar'
+            : 'poi-camp';
+      this.poiMarkers.push({
+        x: poi.x,
+        z: poi.z,
+        label: poi.name,
+        cls,
+      });
     }
   }
 

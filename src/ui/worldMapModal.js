@@ -268,7 +268,7 @@ export class WorldMapModal {
       btn.className = `map-travel-btn ${lit ? 'lit' : 'unlit'}`;
       btn.disabled = !lit;
       btn.innerHTML = `
-        <span>${lit ? '🔥' : '🔒'} ${poi.bonfire.name}</span>
+        <span>${lit ? '✦' : '○'} ${poi.bonfire.name}</span>
         <strong>${lit ? `${dist}u · 이동` : '미발견'}</strong>
       `;
       if (lit) {

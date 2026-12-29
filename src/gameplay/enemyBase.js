@@ -384,6 +384,15 @@ export class EnemyBase {
 
   update(dt, player, onPlayerHitResult) {
     if (this.dead) return;
+    // Fast-path early-out for faraway idle enemies (>75u away)
+    if (this.state === 'IDLE') {
+      const dx = player.position.x - this.position.x;
+      const dz = player.position.z - this.position.z;
+      if (dx * dx + dz * dz > 75 * 75) {
+        if (this.hpBarGroup) this.hpBarGroup.visible = false;
+        return;
+      }
+    }
     this.animTime += dt;
 
     if (this.hitFlashTimer > 0) {

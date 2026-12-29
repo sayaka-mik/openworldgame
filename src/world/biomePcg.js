@@ -160,9 +160,10 @@ export class BiomePCG {
       const leaf1Inst = new THREE.InstancedMesh(this.foliageLowerGeom, leafDarkMat, trees.length);
       const leaf2Inst = new THREE.InstancedMesh(this.foliageUpperGeom, leafMidMat, trees.length);
 
-      trunkInst.castShadow = true;
+      // Cast shadow only from main lower canopy (66% fewer shadow draw calls, identical ground silhouette)
+      trunkInst.castShadow = false;
       leaf1Inst.castShadow = true;
-      leaf2Inst.castShadow = true;
+      leaf2Inst.castShadow = false;
       leaf1Inst.receiveShadow = true;
 
       for (let i = 0; i < trees.length; i++) {
