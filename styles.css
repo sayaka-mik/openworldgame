@@ -1267,8 +1267,8 @@ body.touch-mode .mobile-controls-layer {
   position: absolute;
   left: calc(12px + env(safe-area-inset-left, 0px));
   bottom: calc(12px + env(safe-area-inset-bottom, 0px));
-  width: 196px;
-  height: 196px;
+  width: 214px;
+  height: 214px;
   pointer-events: auto;
   touch-action: none;
 }
@@ -1278,8 +1278,8 @@ body.touch-mode .mobile-controls-layer {
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%);
-  width: 122px;
-  height: 122px;
+  width: 136px;
+  height: 136px;
   border-radius: 50%;
   background: radial-gradient(circle, rgba(255, 255, 255, 0.06) 0%, rgba(12, 18, 26, 0.44) 100%);
   border: 2px solid rgba(210, 232, 245, 0.34);
@@ -1309,8 +1309,8 @@ body.touch-mode .mobile-controls-layer {
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%);
-  width: 50px;
-  height: 50px;
+  width: 56px;
+  height: 56px;
   border-radius: 50%;
   background: radial-gradient(circle at 35% 32%, rgba(235, 248, 255, 0.92), rgba(148, 198, 216, 0.72));
   border: 2px solid rgba(255, 255, 255, 0.85);
@@ -1318,21 +1318,21 @@ body.touch-mode .mobile-controls-layer {
   pointer-events: none;
 }
 
-/* Floating Interact Button (Right-Center-Bottom, visible near bonfire/chest) */
+/* Floating Interact Button (Right-Center-Bottom, visible near bonfire/chest/bed) */
 .mobile-interact-btn {
   position: absolute;
   right: calc(18px + env(safe-area-inset-right, 0px));
-  bottom: calc(258px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(298px + env(safe-area-inset-bottom, 0px));
   pointer-events: auto;
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 10px 16px;
+  padding: 11px 18px;
   border-radius: 999px;
   border: 1.5px solid rgba(255, 216, 132, 0.78);
   background: linear-gradient(135deg, rgba(28, 36, 46, 0.92), rgba(52, 42, 24, 0.92));
   color: #fff2cc;
-  font-size: 13px;
+  font-size: 13.5px;
   font-weight: 700;
   box-shadow: 0 8px 22px rgba(0, 0, 0, 0.42), 0 0 14px rgba(245, 196, 92, 0.35);
   cursor: pointer;
@@ -1349,13 +1349,13 @@ body.touch-mode .mobile-controls-layer {
   font-size: 15px;
 }
 
-/* Right Action Cluster (Genshin-style thumb arc) */
+/* Right Action Cluster (Enlarged Genshin-style thumb arc) */
 .mobile-action-cluster {
   position: absolute;
-  right: calc(14px + env(safe-area-inset-right, 0px));
-  bottom: calc(14px + env(safe-area-inset-bottom, 0px));
-  width: 244px;
-  height: 236px;
+  right: calc(12px + env(safe-area-inset-right, 0px));
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  width: 292px;
+  height: 282px;
   pointer-events: none;
 }
 
@@ -1388,19 +1388,19 @@ body.touch-mode .mobile-controls-layer {
 }
 
 .m-btn-svg {
-  width: 26px;
-  height: 26px;
+  width: 30px;
+  height: 30px;
   fill: currentColor;
 }
 
 .m-btn-svg-sm {
-  width: 20px;
-  height: 20px;
+  width: 24px;
+  height: 24px;
   fill: currentColor;
 }
 
 .m-btn-label {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.02em;
   line-height: 1;
@@ -1410,32 +1410,32 @@ body.touch-mode .mobile-controls-layer {
 .m-btn-attack {
   right: 8px;
   bottom: 10px;
-  width: 80px;
-  height: 80px;
+  width: 94px;
+  height: 94px;
   border-color: rgba(235, 244, 252, 0.64);
   background: radial-gradient(circle at 30% 25%, rgba(62, 86, 108, 0.88), rgba(20, 30, 42, 0.9));
 }
 
 .m-btn-attack .m-btn-label {
-  font-size: 11px;
+  font-size: 12px;
 }
 
 /* Dodge Roll — left-bottom of attack */
 .m-btn-dodge {
-  right: 98px;
+  right: 112px;
   bottom: 10px;
-  width: 58px;
-  height: 58px;
+  width: 70px;
+  height: 70px;
   border-color: rgba(145, 224, 180, 0.52);
   color: #cff6df;
 }
 
 /* Jump — directly above attack */
 .m-btn-jump {
-  right: 8px;
-  bottom: 100px;
-  width: 56px;
-  height: 56px;
+  right: 10px;
+  bottom: 114px;
+  width: 68px;
+  height: 68px;
   border-color: rgba(180, 214, 236, 0.5);
 }
 
@@ -1455,33 +1455,33 @@ body.touch-mode .mobile-controls-layer {
 }
 
 .m-btn-e {
-  right: 80px;
-  bottom: 78px;
-  width: 64px;
-  height: 64px;
+  right: 92px;
+  bottom: 92px;
+  width: 76px;
+  height: 76px;
   border-color: rgba(140, 228, 248, 0.72);
   background: radial-gradient(circle at 30% 25%, rgba(34, 72, 90, 0.88), rgba(14, 26, 36, 0.9));
 }
 
 .m-btn-s1 {
-  right: 162px;
-  bottom: 52px;
-  width: 54px;
-  height: 54px;
+  right: 192px;
+  bottom: 58px;
+  width: 64px;
+  height: 64px;
 }
 
 .m-btn-s2 {
-  right: 146px;
-  bottom: 122px;
-  width: 54px;
-  height: 54px;
+  right: 174px;
+  bottom: 140px;
+  width: 64px;
+  height: 64px;
 }
 
 .m-btn-ult {
-  right: 74px;
-  bottom: 158px;
-  width: 64px;
-  height: 64px;
+  right: 88px;
+  bottom: 182px;
+  width: 76px;
+  height: 76px;
   border-color: rgba(240, 196, 108, 0.55);
 }
 
@@ -1518,15 +1518,15 @@ body.touch-mode .mobile-controls-layer {
 }
 
 .m-skill-glyph {
-  font-size: 20px;
+  font-size: 23px;
   line-height: 1;
-  margin-top: 7px;
+  margin-top: 8px;
   z-index: 1;
 }
 
 .m-skill-name,
 .m-ult-text {
-  font-size: 9px;
+  font-size: 10px;
   font-weight: 800;
   color: #e6eef2;
   z-index: 1;
@@ -2208,78 +2208,91 @@ body.touch-mode .mobile-controls-layer {
   }
 
   .top-center {
-    width: min(260px, 34vw);
+    left: 43.5%;
+    width: min(236px, 31vw);
+  }
+
+  .day-time-chip {
+    font-size: 10px;
+    padding: 3px 8px;
+    gap: 5px;
+    margin-bottom: 4px;
+    white-space: nowrap;
   }
 
   .compass-bar {
-    height: 24px;
+    height: 22px;
   }
 
   .compass-mark {
-    font-size: 10px;
+    font-size: 9.5px;
   }
 
   .zone-banner-title {
-    font-size: 19px;
+    font-size: 18px;
   }
 
   .quick-toolbar {
-    gap: 4px;
-    padding: 4px 5px;
-  }
-
-  .util-btn {
-    min-width: 36px;
-    height: 36px;
-    padding: 3px 5px;
-  }
-
-  .util-btn.compact-util {
-    min-width: 33px;
+    gap: 3px;
     padding: 3px 4px;
   }
 
+  .util-btn {
+    min-width: 31px;
+    height: 34px;
+    padding: 2px 4px;
+  }
+
+  .util-btn.compact-util {
+    min-width: 28px;
+    padding: 2px 3px;
+  }
+
+  .util-divider {
+    height: 20px;
+  }
+
   .util-svg {
-    width: 14px;
-    height: 14px;
+    width: 13px;
+    height: 13px;
   }
 
   .util-label {
-    font-size: 8.5px;
+    font-size: 8px;
   }
 
   .mobile-joystick-zone {
-    width: 170px;
-    height: 170px;
+    width: 194px;
+    height: 194px;
   }
 
   .joystick-base {
-    width: 108px;
-    height: 108px;
+    width: 124px;
+    height: 124px;
   }
 
   .joystick-knob {
-    width: 44px;
-    height: 44px;
+    width: 52px;
+    height: 52px;
   }
 
   .mobile-action-cluster {
-    width: 222px;
-    height: 214px;
+    width: 268px;
+    height: 262px;
   }
 
-  .m-btn-attack { width: 72px; height: 72px; right: 6px; bottom: 8px; }
-  .m-btn-dodge { width: 52px; height: 52px; right: 86px; bottom: 8px; }
-  .m-btn-jump { width: 50px; height: 50px; right: 6px; bottom: 88px; }
-  .m-btn-e { width: 58px; height: 58px; right: 70px; bottom: 68px; }
-  .m-btn-s1 { width: 48px; height: 48px; right: 144px; bottom: 46px; }
-  .m-btn-s2 { width: 48px; height: 48px; right: 130px; bottom: 110px; }
-  .m-btn-ult { width: 58px; height: 58px; right: 64px; bottom: 142px; }
+  .m-btn-attack { width: 86px; height: 86px; right: 6px; bottom: 8px; }
+  .m-btn-dodge { width: 64px; height: 64px; right: 102px; bottom: 8px; }
+  .m-btn-jump { width: 62px; height: 62px; right: 8px; bottom: 104px; }
+  .m-btn-e { width: 70px; height: 70px; right: 84px; bottom: 84px; }
+  .m-btn-s1 { width: 58px; height: 58px; right: 174px; bottom: 52px; }
+  .m-btn-s2 { width: 58px; height: 58px; right: 158px; bottom: 126px; }
+  .m-btn-ult { width: 70px; height: 70px; right: 80px; bottom: 164px; }
 
   .mobile-interact-btn {
-    bottom: calc(228px + env(safe-area-inset-bottom, 0px));
-    padding: 8px 14px;
-    font-size: 12px;
+    bottom: calc(272px + env(safe-area-inset-bottom, 0px));
+    padding: 9px 15px;
+    font-size: 12.5px;
   }
 
   .stat-card,
@@ -2313,24 +2326,24 @@ body.touch-mode .mobile-controls-layer {
   }
 
   .mobile-joystick-zone {
-    width: clamp(136px, 34dvh, 166px);
-    height: clamp(136px, 34dvh, 166px);
+    width: clamp(154px, 39dvh, 188px);
+    height: clamp(154px, 39dvh, 188px);
   }
 
   .joystick-base {
-    width: clamp(92px, 24dvh, 108px);
-    height: clamp(92px, 24dvh, 108px);
+    width: clamp(106px, 28dvh, 124px);
+    height: clamp(106px, 28dvh, 124px);
   }
 
   .mobile-action-cluster {
     transform-origin: bottom right;
-    transform: scale(clamp(0.84, calc(100dvh / 430px), 1));
+    transform: scale(clamp(0.92, calc(100dvh / 390px), 1.04));
   }
 
   .mobile-interact-btn {
-    bottom: calc(clamp(182px, 47dvh, 222px) + env(safe-area-inset-bottom, 0px));
-    padding: 6px 12px;
-    font-size: 11.5px;
+    bottom: calc(clamp(238px, 60dvh, 272px) + env(safe-area-inset-bottom, 0px));
+    padding: 7px 14px;
+    font-size: 12px;
   }
 
   .map-card {
@@ -2587,4 +2600,63 @@ body.touch-mode .mobile-controls-layer {
 .sleep-sub {
   font-size: 13px;
   color: rgba(212, 224, 242, 0.82);
+}
+
+/* === Step 15 + Mobile UX: Collapsible Top Visual HUD === */
+.player-status,
+.quest-tracker-chip,
+.top-right-dock,
+.day-time-chip,
+.compass-bar,
+.zone-banner {
+  transition: opacity 0.22s ease, transform 0.22s ease;
+}
+
+.hud-expand-pill {
+  position: fixed;
+  top: calc(10px + env(safe-area-inset-top, 0px));
+  right: calc(12px + env(safe-area-inset-right, 0px));
+  z-index: 18;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(-10px);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(186, 214, 232, 0.36);
+  background: rgba(14, 20, 29, 0.78);
+  color: #e8f1f6;
+  font-size: 11.5px;
+  font-weight: 700;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.34);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: opacity 0.2s ease, transform 0.2s ease, background 0.14s;
+}
+
+.hud-expand-pill:hover,
+.hud-expand-pill:active {
+  background: rgba(34, 52, 70, 0.92);
+}
+
+body.top-hud-collapsed .player-status,
+body.top-hud-collapsed .quest-tracker-chip,
+body.top-hud-collapsed .top-right-dock,
+body.top-hud-collapsed .day-time-chip,
+body.top-hud-collapsed .compass-bar,
+body.top-hud-collapsed .zone-banner {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  transform: translateY(-22px) !important;
+  pointer-events: none !important;
+}
+
+body.top-hud-collapsed .hud-expand-pill {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
 }

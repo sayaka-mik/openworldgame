@@ -125,6 +125,7 @@ export const QUEST_DEFS = [
     ],
     rewards: {
       xp: 180,
+      sp: 1,
       drops: { turbidCrystal: 10 },
     },
   },
@@ -170,6 +171,7 @@ export const QUEST_DEFS = [
     ],
     rewards: {
       xp: 220,
+      sp: 1,
       drops: { turbidCrystal: 15 },
     },
   },
@@ -215,6 +217,7 @@ export const QUEST_DEFS = [
     ],
     rewards: {
       xp: 280,
+      sp: 1,
       drops: { raiderMark: 15 },
     },
   },
@@ -269,6 +272,7 @@ export const QUEST_DEFS = [
     ],
     rewards: {
       xp: 360,
+      sp: 1,
       drops: { raiderMark: 25 },
     },
   },
@@ -321,6 +325,7 @@ export const QUEST_DEFS = [
     ],
     rewards: {
       xp: 650,
+      sp: 2,
       drops: { giantCore: 2 },
     },
   },

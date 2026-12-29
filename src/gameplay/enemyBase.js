@@ -60,8 +60,9 @@ export class EnemyBase {
     this.spawnYaw = config.yaw ?? 0;
     this.leashRadius = config.leashRadius ?? 24;
 
-    // Base stats before level & world-level scaling
+    // Base stats before player-level & world-level scaling (Step 15)
     this.baseLevel = config.level ?? 1;
+    this.zoneLevelOffset = config.zoneLevelOffset ?? (this.isBoss ? 3 : 0);
     this.baseHp = config.baseHp;
     this.baseAtk = config.baseAtk;
     this.baseXp = config.baseXp;
@@ -115,7 +116,7 @@ export class EnemyBase {
     this.buildModel();
     this._buildHealthBar();
     this._buildStunHalo();
-    this.applyWorldLevel(deps.worldLevel ?? 0, true);
+    this.applyScaling(deps.worldLevel ?? 0, deps.playerLevel ?? 1, true);
 
     this.root.position.copy(this.position);
     this.root.rotation.y = this.yaw;
@@ -125,9 +126,21 @@ export class EnemyBase {
 
   buildModel() {}
 
-  applyWorldLevel(worldLevel, refillHp = true) {
+  /**
+   * Step 15: Player-Level-Synced Enemy Scaling:
+   *   Final Lv = Math.max(baseLevel, playerLevel + zoneLevelOffset + worldLevel * 5)
+   *   Zone offsets: Pond/Plains 0, East Hill/Camp +1, Ancient Ruins +2, North Fortress Boss +3.
+   */
+  applyScaling(worldLevel = 0, playerLevel = 1, refillHp = true) {
     const wl = Math.max(0, worldLevel || 0);
-    this.level = this.baseLevel + wl * PROGRESSION_CONFIG.WORLD_LEVEL_ENEMY_BONUS;
+    const pLv = Math.max(1, Math.floor(playerLevel || 1));
+    const prevMaxHp = Math.max(1, this.maxHp);
+    const hpRatio = this.hp / prevMaxHp;
+
+    this.level = Math.max(
+      this.baseLevel,
+      pLv + this.zoneLevelOffset + wl * PROGRESSION_CONFIG.WORLD_LEVEL_ENEMY_BONUS
+    );
     const lvOffset = Math.max(0, this.level - 1);
     const hpMult = 1 + lvOffset * ENEMY_SCALING_CONFIG.HP_PER_LEVEL;
     const atkMult = 1 + lvOffset * ENEMY_SCALING_CONFIG.ATK_PER_LEVEL;
@@ -135,15 +148,19 @@ export class EnemyBase {
     this.maxHp = Math.round(this.baseHp * hpMult);
     this.attackDamage = Math.round(this.baseAtk * atkMult);
     this.xpReward = Math.round(
-      this.baseXp * (1 + wl * PROGRESSION_CONFIG.WORLD_LEVEL_REWARD_MULT)
+      this.baseXp * (1 + lvOffset * 0.14) * (1 + wl * PROGRESSION_CONFIG.WORLD_LEVEL_REWARD_MULT)
     );
 
-    if (refillHp) {
+    if (refillHp || this.state === 'IDLE') {
       this.hp = this.maxHp;
-    } else {
-      this.hp = Math.min(this.hp, this.maxHp);
+    } else if (!this.dead) {
+      this.hp = Math.max(1, Math.min(this.maxHp, Math.round(hpRatio * this.maxHp)));
     }
     this._refreshNameplate();
+  }
+
+  applyWorldLevel(worldLevel, refillHp = true, playerLevel = 1) {
+    this.applyScaling(worldLevel, playerLevel, refillHp);
   }
 
   getScaledAttackDamage(multiplier = 1.0) {
@@ -371,10 +388,10 @@ export class EnemyBase {
     );
   }
 
-  resetForBonfire(worldLevel = null) {
+  resetForBonfire(worldLevel = null, playerLevel = null) {
     this.clearTelegraph();
     if (worldLevel !== null) {
-      this.applyWorldLevel(worldLevel, true);
+      this.applyScaling(worldLevel, playerLevel ?? 1, true);
     } else {
       this.hp = this.maxHp;
     }

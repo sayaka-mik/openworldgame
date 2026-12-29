@@ -22,10 +22,11 @@ export class MobileControls {
     this.callbacks = callbacks || {};
 
     this.touchMode = false;
+    this.topHudCollapsed = false;
     this.joystickPointerId = null;
     this.joystickOriginX = 0;
     this.joystickOriginY = 0;
-    this.joystickMaxRadius = 46;
+    this.joystickMaxRadius = 52;
     this.attackHeld = false;
     this.attackRepeatTimer = 0;
 
@@ -57,6 +58,8 @@ export class MobileControls {
     this.optTouchInvX = document.getElementById('opt-touch-inv-x');
     this.optTouchInvY = document.getElementById('opt-touch-inv-y');
     this.touchToggleBtn = document.getElementById('btn-touch-toggle');
+    this.hudCollapseBtn = document.getElementById('btn-hud-collapse');
+    this.hudExpandBtn = document.getElementById('btn-hud-expand');
 
     // Mobile arc skill buttons keyed by hotkey [1, 2, E, Q]
     this.mobileSkillBtns = {};
@@ -77,9 +80,31 @@ export class MobileControls {
     this._bindToolbarButtons();
     this._bindFullscreenSync();
 
-    // Auto-detect touch/mobile viewport on startup
+    // Auto-detect touch/mobile viewport on startup & restore top HUD collapse preference
     const prefersTouch = this._detectTouchEnvironment();
     this.setTouchMode(prefersTouch, false);
+    try {
+      const savedCollapse = localStorage.getItem('openworld_top_hud_collapsed') === '1';
+      this.setTopHudCollapsed(savedCollapse, false);
+    } catch {
+      this.setTopHudCollapsed(false, false);
+    }
+  }
+
+  setTopHudCollapsed(collapsed, notify = true) {
+    this.topHudCollapsed = Boolean(collapsed);
+    document.body.classList.toggle('top-hud-collapsed', this.topHudCollapsed);
+    if (this.topHudCollapsed) this.closeCameraPopover();
+    try {
+      localStorage.setItem('openworld_top_hud_collapsed', this.topHudCollapsed ? '1' : '0');
+    } catch {
+      // Ignore storage error
+    }
+    if (notify && this.callbacks.onToast) {
+      this.callbacks.onToast(
+        this.topHudCollapsed ? '상단 UI를 접었습니다 (우측 상단 버튼으로 복원)' : '상단 UI를 펼쳤습니다'
+      );
+    }
   }
 
   _detectTouchEnvironment() {
@@ -291,6 +316,8 @@ export class MobileControls {
     bindClick(this.camSettingsBtn, () => this.toggleCameraPopover());
     bindClick(this.camPopCloseBtn, () => this.closeCameraPopover());
     bindClick(this.touchToggleBtn, () => this.setTouchMode(!this.touchMode, true));
+    bindClick(this.hudCollapseBtn, () => this.setTopHudCollapsed(true, true));
+    bindClick(this.hudExpandBtn, () => this.setTopHudCollapsed(false, true));
 
     if (this.camPopover) {
       this.camPopover.addEventListener('pointerdown', (e) => e.stopPropagation());
@@ -409,17 +436,19 @@ export class MobileControls {
     this.interactFloatBtn.classList.remove('hidden');
     if (this.interactFloatLabel) {
       // Compact mobile label
-      const short = promptText.includes('점화하기')
-        ? '화톳불 점화'
-        : promptText.includes('화톳불')
-          ? '화톳불 휴식/워프'
-          : promptText.includes('상자')
-            ? '상자 열기'
-            : promptText.includes('회수')
-              ? '아이템 회수'
-              : promptText.includes('의뢰') || promptText.includes('대화')
-                ? promptText.split('—')[0].trim()
-                : promptText;
+      const short = promptText.includes('침대')
+        ? '침대 수면'
+        : promptText.includes('점화하기')
+          ? '화톳불 점화'
+          : promptText.includes('화톳불')
+            ? '화톳불 휴식/워프'
+            : promptText.includes('상자')
+              ? '상자 열기'
+              : promptText.includes('회수')
+                ? '아이템 회수'
+                : promptText.includes('의뢰') || promptText.includes('대화')
+                  ? promptText.split('—')[0].trim()
+                  : promptText;
       this.interactFloatLabel.textContent = short;
     }
   }

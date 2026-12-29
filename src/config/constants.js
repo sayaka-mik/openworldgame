@@ -57,6 +57,16 @@ export const PROGRESSION_CONFIG = {
   MAX_SKILL_LEVEL: 10,
   WORLD_LEVEL_ENEMY_BONUS: 5,
   WORLD_LEVEL_REWARD_MULT: 0.5, // +50% XP & drops per WL
+  WORLD_LEVEL_RARITY_BONUS: 0.25, // +25% artifact rarity & enhance mat bonus per WL (Step 16 ready)
+};
+
+export const SP_CONFIG = {
+  START_SP: 1,
+  SKILL_UPGRADE_COST: 1,
+  ON_LEVEL_UP: 1,
+  ON_STORY_QUEST: 1,
+  ON_FIRST_BOSS_KILL: 2,
+  ON_DAILY_ALL_CLEAR: 1,
 };
 
 export const ASCENSION_RANKS = [
@@ -106,6 +116,6 @@ export function getCharLevelRequiredXp(level) {
   return Math.floor(180 * Math.pow(Math.max(1, level), 1.9));
 }
 
-export function getSkillUpgradeCost(currentSkillLv) {
-  return Math.round(70 * Math.pow(Math.max(1, currentSkillLv), 1.45));
+export function getSkillUpgradeCost() {
+  return SP_CONFIG.SKILL_UPGRADE_COST;
 }

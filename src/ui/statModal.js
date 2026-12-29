@@ -90,8 +90,8 @@ export class StatModal {
 
     this.charLevelEl.textContent = `Lv.${s.level}`;
     this.charStatsEl.textContent = `MaxHP ${s.maxHp} · BaseATK ${s.baseAtk}`;
-    this.xpEl.textContent = `${s.xp} XP`;
-    this.nextLvEl.textContent = `다음 레벨: ${s.levelXp} / ${s.requiredLevelXp} XP`;
+    this.xpEl.textContent = `${s.skillPoints} SP`;
+    this.nextLvEl.textContent = `다음 레벨: ${s.levelXp} / ${s.requiredLevelXp} XP (레벨업 시 +1 SP)`;
     this.rankWlEl.textContent = `Rank ${s.ascensionRank} · WL ${s.worldLevel}`;
     this.capInfoEl.textContent = `개별 상한 Lv.${rc.maxSingle} · 총합 ${s.totalSkillLevels} / ${rc.maxTotal}`;
 
@@ -108,10 +108,11 @@ export class StatModal {
       const card = document.createElement('div');
       card.className = 'skill-card';
 
-      let btnLabel = `강화 (${cost} XP)`;
+      let btnLabel = `강화 (${cost} SP)`;
       if (check.reason === 'max') btnLabel = 'MAX';
       else if (check.reason === 'single_cap') btnLabel = `상한 Lv.${rc.maxSingle} (돌파 필요)`;
       else if (check.reason === 'total_cap') btnLabel = `총합 상한 ${rc.maxTotal} (돌파 필요)`;
+      else if (check.reason === 'sp') btnLabel = `SP 부족 (1 SP)`;
 
       const eShortcutBtnHtml = meta.isUltimate
         ? ''
@@ -211,7 +212,7 @@ export class StatModal {
     this.wlDownBtn.disabled = s.worldLevel <= 0;
     const rewardPct = Math.round(s.rewardMultiplier * 100);
     this.wlDescEl.innerHTML =
-      `현재 모든 적 레벨 <strong>+${s.enemyLevelBonus}</strong> · 획득 XP 및 드랍량 <strong>${rewardPct}%</strong><br>` +
-      `<span style="color:#a6b4bf;">1단계마다 적 레벨 ±5, XP/드랍량 ±50% (즉시 필드 반영)</span>`;
+      `플레이어 Lv 연동 적 <strong>+${s.enemyLevelBonus}</strong> · XP/드랍 <strong>${rewardPct}%</strong> · 희귀도 <strong>+${s.rarityBonusPct}%</strong><br>` +
+      `<span style="color:#a6b4bf;">1단계마다 적 레벨 ±5, 보상 ±50%, 성유물 희귀도 ±25% (즉시 반영)</span>`;
   }
 }

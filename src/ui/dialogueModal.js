@@ -31,6 +31,7 @@ export class DialogueModal {
     if (!rewards) return '';
     const parts = [];
     if (rewards.xp) parts.push(`+${rewards.xp} XP`);
+    if (rewards.sp) parts.push(`+${rewards.sp} SP`);
     if (rewards.drops) {
       for (const [k, qty] of Object.entries(rewards.drops)) {
         if (qty > 0) parts.push(`${MATERIAL_LABELS[k] || k} ×${qty}`);

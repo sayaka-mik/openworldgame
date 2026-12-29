@@ -4,21 +4,25 @@ export const ECOSYSTEM_META = {
   waterside: {
     label: '수변/연못',
     anchorType: 'wild_den',
+    zoneLevelOffset: 0,
     mapColor: 'rgba(110, 212, 232, 0.85)',
   },
   plains_forest: {
     label: '평원/숲 경계',
     anchorType: 'wild_den',
+    zoneLevelOffset: 0,
     mapColor: 'rgba(164, 214, 124, 0.85)',
   },
   hill_chokepoint: {
     label: '언덕/도로 요충지',
     anchorType: 'raider_camp',
+    zoneLevelOffset: 1,
     mapColor: 'rgba(242, 166, 94, 0.9)',
   },
   ancient_ruins: {
     label: '고대 유적/고지대',
     anchorType: 'ruins_site',
+    zoneLevelOffset: 2,
     mapColor: 'rgba(182, 152, 245, 0.9)',
   },
 };
@@ -200,6 +204,9 @@ export function generateFieldMonsterPacks(macro, terrain) {
     if (totalFieldMonsters + enemies.length > MAX_FIELD_MONSTERS) return false;
 
     const ecoMeta = ECOSYSTEM_META[ecosystem] || ECOSYSTEM_META.plains_forest;
+    for (const e of enemies) {
+      e.zoneLevelOffset = ecoMeta.zoneLevelOffset ?? 0;
+    }
     const rewardChest = withChest
       ? {
           ...buildChestForCluster(id, ecosystem, cx, cz, level, baseAngle),

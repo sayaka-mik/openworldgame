@@ -272,6 +272,7 @@ export const EASTERN_PLAINS_MACRO = {
     {
       id: 'misty_shallow_pond_poi',
       name: '안개 얕은 연못',
+      zoneLevelOffset: 0,
       zoneRadius: 96,
       x: -290,
       z: 140,
@@ -331,6 +332,7 @@ export const EASTERN_PLAINS_MACRO = {
     {
       id: 'east_meadow_camp',
       name: '동부 초원 야영지',
+      zoneLevelOffset: 1,
       zoneRadius: 76,
       x: 270,
       z: 190,
@@ -396,6 +398,7 @@ export const EASTERN_PLAINS_MACRO = {
     {
       id: 'windmill_ridge',
       name: '바람개비 언덕',
+      zoneLevelOffset: 1,
       zoneRadius: 78,
       x: -180,
       z: -140,
@@ -444,6 +447,7 @@ export const EASTERN_PLAINS_MACRO = {
     {
       id: 'riverside_ruins',
       name: '강변 고대 유적',
+      zoneLevelOffset: 2,
       zoneRadius: 84,
       x: 290,
       z: -120,
@@ -507,6 +511,7 @@ export const EASTERN_PLAINS_MACRO = {
     {
       id: 'west_foothill_outcrop',
       name: '서부 구릉 전망대',
+      zoneLevelOffset: 2,
       zoneRadius: 84,
       x: -320,
       z: -420,
@@ -565,6 +570,7 @@ export const EASTERN_PLAINS_MACRO = {
     {
       id: 'north_river_town',
       name: '북부 강변 성채',
+      zoneLevelOffset: 3,
       zoneRadius: 92,
       x: 40,
       z: -520,

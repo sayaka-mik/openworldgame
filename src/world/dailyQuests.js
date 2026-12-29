@@ -11,6 +11,7 @@
 
 export const DAILY_ALL_CLEAR_REWARD = {
   xp: 250,
+  sp: 1,
   drops: { protectionScroll: 1 },
 };
 

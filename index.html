@@ -52,7 +52,7 @@
             <span class="level-badge" id="hud-level">LV. 1</span>
             <span class="wl-badge" id="hud-wl">WL 0</span>
           </div>
-          <span class="xp-display" id="hud-xp">보유 XP 0</span>
+          <span class="xp-display" id="hud-xp">SP 1</span>
         </div>
 
         <div class="level-xp-track">
@@ -164,6 +164,11 @@
             </svg>
             <span class="util-label">패드</span>
           </button>
+
+          <button class="util-btn compact-util" id="btn-hud-collapse" type="button" title="상단 HUD 접기 (시야 확보)">
+            <span class="util-icon">▲</span>
+            <span class="util-label">접기</span>
+          </button>
         </div>
 
         <!-- Camera Axis Invert Popover (Distinct Desktop Mouse vs Mobile Touch) -->
@@ -208,6 +213,11 @@
       </div>
 
       <!-- Center Reticle & Floating Notifications -->
+      <button class="hud-expand-pill" id="btn-hud-expand" type="button" title="상단 HUD 펼치기">
+        <span>▼</span>
+        <span>상단 UI</span>
+      </button>
+
       <div class="reticle" id="hud-reticle"></div>
       <div class="toast-stack" id="toast-stack"></div>
 
@@ -407,9 +417,9 @@
             <span class="summary-sub" id="modal-char-stats">MaxHP 100 · BaseATK 20</span>
           </div>
           <div class="summary-item">
-            <span class="summary-label">보유 스킬 강화 XP</span>
-            <strong id="modal-xp">0 XP</strong>
-            <span class="summary-sub" id="modal-next-lv">다음 레벨: 0 / 180 XP</span>
+            <span class="summary-label">보유 스킬 포인트 (SP)</span>
+            <strong id="modal-xp">1 SP</strong>
+            <span class="summary-sub" id="modal-next-lv">다음 레벨: 0 / 180 XP (레벨업 시 +1 SP)</span>
           </div>
           <div class="summary-item">
             <span class="summary-label">돌파 / 월드 등급</span>

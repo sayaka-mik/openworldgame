@@ -2,8 +2,8 @@ import {
   ASCENSION_RANKS,
   PLAYER_CONFIG,
   PROGRESSION_CONFIG,
+  SP_CONFIG,
   getCharLevelRequiredXp,
-  getSkillUpgradeCost,
 } from '../config/constants.js';
 
 export const MATERIAL_LABELS = {
@@ -158,7 +158,7 @@ export class PlayerStats {
   constructor(saved = null) {
     this.level = saved?.level ?? 1;
     this.levelXp = saved?.levelXp ?? 0;
-    this.xp = saved?.xp ?? 0; // Spendable XP for skill upgrades
+    this.xp = saved?.xp ?? 0; // Cumulative XP counter (display/telemetry)
     this.ascensionRank = saved?.ascensionRank ?? 0;
     this.worldLevel = saved?.worldLevel ?? 0;
     this.totalKills = saved?.totalKills ?? 0;
@@ -176,6 +176,17 @@ export class PlayerStats {
       crimson: saved?.skills?.crimson ?? 1,
       judgment: saved?.skills?.judgment ?? 1,
     };
+
+    // Step 15: Integer Skill Points (SP) with automatic migration for pre-Step 15 saves
+    if (saved && typeof saved.skillPoints === 'number' && Number.isFinite(saved.skillPoints)) {
+      this.skillPoints = Math.max(0, Math.floor(saved.skillPoints));
+    } else if (saved) {
+      const spent = Math.max(0, this.totalSkillLevels - SKILL_ORDER.length);
+      const earnedFromLv = SP_CONFIG.START_SP + Math.max(0, this.level - 1) * SP_CONFIG.ON_LEVEL_UP;
+      this.skillPoints = Math.max(1, earnedFromLv - spent);
+    } else {
+      this.skillPoints = SP_CONFIG.START_SP;
+    }
 
     // Active skill assigned to E shortcut; remaining 2 active skills map to 1 and 2
     this.eSkill = ACTIVE_SKILL_KEYS.includes(saved?.eSkill) ? saved.eSkill : 'flash';
@@ -232,6 +243,10 @@ export class PlayerStats {
     return 1 + this.worldLevel * PROGRESSION_CONFIG.WORLD_LEVEL_REWARD_MULT;
   }
 
+  get rarityBonusPct() {
+    return Math.round(this.worldLevel * PROGRESSION_CONFIG.WORLD_LEVEL_RARITY_BONUS * 100);
+  }
+
   get enemyLevelBonus() {
     return this.worldLevel * PROGRESSION_CONFIG.WORLD_LEVEL_ENEMY_BONUS;
   }
@@ -250,12 +265,12 @@ export class PlayerStats {
   }
 
   /**
-   * Grants XP to both auto-leveling progress and spendable skill XP pool.
-   * Returns { levelsGained, newLevel, hpDelta }.
+   * Grants XP to auto-leveling progress; each level up grants MaxHP, BaseATK & +1 integer SP!
+   * Returns { levelsGained, newLevel, hpDelta, spGained }.
    */
   addXp(rawAmount) {
     const amount = Math.max(0, Math.round(rawAmount));
-    if (amount <= 0) return { levelsGained: 0, newLevel: this.level, hpDelta: 0 };
+    if (amount <= 0) return { levelsGained: 0, newLevel: this.level, hpDelta: 0, spGained: 0 };
 
     const prevHp = this.maxHp;
     this.xp += amount;
@@ -276,11 +291,22 @@ export class PlayerStats {
       }
     }
 
+    const spGained = levelsGained * SP_CONFIG.ON_LEVEL_UP;
+    if (spGained > 0) this.skillPoints += spGained;
+
     return {
       levelsGained,
       newLevel: this.level,
       hpDelta: this.maxHp - prevHp,
+      spGained,
     };
+  }
+
+  addSkillPoints(amount) {
+    const delta = Math.max(0, Math.floor(amount || 0));
+    if (delta <= 0) return 0;
+    this.skillPoints += delta;
+    return delta;
   }
 
   addDrops(dropsObj) {
@@ -299,8 +325,8 @@ export class PlayerStats {
     this.totalKills += 1;
   }
 
-  getSkillCost(skillKey) {
-    return getSkillUpgradeCost(this.skills[skillKey] || 1);
+  getSkillCost() {
+    return SP_CONFIG.SKILL_UPGRADE_COST;
   }
 
   canUpgradeSkill(skillKey) {
@@ -311,29 +337,27 @@ export class PlayerStats {
     if (lv >= rc.maxSingle) return { ok: false, reason: 'single_cap' };
     if (this.totalSkillLevels >= rc.maxTotal) return { ok: false, reason: 'total_cap' };
     const cost = this.getSkillCost(skillKey);
-    if (this.xp < cost) return { ok: false, reason: 'xp' };
+    if (this.skillPoints < cost) return { ok: false, reason: 'sp' };
     return { ok: true, cost };
   }
 
   upgradeSkill(skillKey) {
     const check = this.canUpgradeSkill(skillKey);
     if (!check.ok) return check;
-    this.xp -= check.cost;
+    this.skillPoints -= check.cost;
     this.skills[skillKey] += 1;
     return { ok: true, newLevel: this.skills[skillKey], cost: check.cost };
   }
 
   resetSkillsFree() {
-    let refunded = 0;
+    let refundedSp = 0;
     for (const key of SKILL_ORDER) {
       const lv = this.skills[key];
-      for (let i = 1; i < lv; i++) {
-        refunded += getSkillUpgradeCost(i);
-      }
+      refundedSp += Math.max(0, lv - 1) * SP_CONFIG.SKILL_UPGRADE_COST;
       this.skills[key] = 1;
     }
-    this.xp += refunded;
-    return refunded;
+    this.skillPoints += refundedSp;
+    return refundedSp;
   }
 
   canAscend() {
@@ -377,6 +401,7 @@ export class PlayerStats {
     this.level = 1;
     this.levelXp = 0;
     this.xp = 0;
+    this.skillPoints = SP_CONFIG.START_SP;
     this.ascensionRank = 0;
     this.worldLevel = 0;
     this.totalKills = 0;
@@ -390,6 +415,7 @@ export class PlayerStats {
       level: this.level,
       levelXp: this.levelXp,
       xp: this.xp,
+      skillPoints: this.skillPoints,
       ascensionRank: this.ascensionRank,
       worldLevel: this.worldLevel,
       totalKills: this.totalKills,

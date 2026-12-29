@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { SKILL_ENERGY_CONFIG, WORLD_CONFIG } from './config/constants.js';
+import { SKILL_ENERGY_CONFIG, SP_CONFIG, WORLD_CONFIG } from './config/constants.js';
 import { getPalette } from './config/palettes.js';
 import { TerrainEngine } from './engine/terrain.js';
 import { CollisionSystem } from './engine/collision.js';
@@ -231,10 +231,10 @@ class GameApp {
         this._persistState();
         this.hud.showToast(`E 스킬 숏컷 등록: ${SKILL_META[key].name}`, 'dodge');
       },
-      onSkillsReset: (refunded) => {
+      onSkillsReset: (refundedSp) => {
         this.audio.playUiClick();
         this._persistState();
-        this.hud.showToast(`스킬 포인트 초기화 완료 (+${refunded} XP 환급)`, 'xp');
+        this.hud.showToast(`스킬 포인트 초기화 완료 (+${refundedSp} SP 환급)`, 'xp');
       },
       onAscended: (newRank, config) => {
         this.audio.playLevelUp();
@@ -249,12 +249,12 @@ class GameApp {
         if (delta > 0) this.audio.playLevelUp();
         else this.audio.playUiClick();
         for (const enemy of this.enemies) {
-          enemy.resetForBonfire(newWl);
+          enemy.resetForBonfire(newWl, this.stats.level);
         }
         this._persistState();
         const verb = delta > 0 ? '상승' : '하락';
         this.hud.showToast(
-          `월드 등급 WL ${newWl} ${verb}! (적 Lv +${this.stats.enemyLevelBonus}, 보상 ${Math.round(this.stats.rewardMultiplier * 100)}%)`,
+          `월드 등급 WL ${newWl} ${verb}! (적 Lv +${this.stats.enemyLevelBonus}, 보상 ${Math.round(this.stats.rewardMultiplier * 100)}%, 희귀도 +${this.stats.rarityBonusPct}%)`,
           delta > 0 ? 'xp' : ''
         );
       },
@@ -293,31 +293,40 @@ class GameApp {
         this.audio.playLevelUp();
         const scaledXp = Math.round((res.rewards.xp || 0) * this.stats.rewardMultiplier);
         let lvRes = this.stats.addXp(scaledXp);
+        const questSp = this.stats.addSkillPoints(res.rewards.sp || 0);
         const gainedDrops = this.stats.addDrops(res.rewards.drops);
         this.vfx.spawnHealBurst(this.player.position, 0xf2d179, 0xfff6cc, 20);
+        const spStr = questSp > 0 ? ` · +${questSp} SP` : '';
         this.hud.showToast(
-          `의뢰 완료! [${res.quest.title}] +${scaledXp} XP${this._formatDropsText(gainedDrops)}`,
+          `의뢰 완료! [${res.quest.title}] +${scaledXp} XP${spStr}${this._formatDropsText(gainedDrops)}`,
           'xp'
         );
         if (res.dailyAllClearBonus) {
           const bonusXp = Math.round((res.dailyAllClearBonus.xp || 0) * this.stats.rewardMultiplier);
           const bonusLv = this.stats.addXp(bonusXp);
+          const bonusSp = this.stats.addSkillPoints(res.dailyAllClearBonus.sp || 0);
           const bonusDrops = this.stats.addDrops(res.dailyAllClearBonus.drops);
           if (bonusLv.levelsGained > 0) {
             lvRes = {
               levelsGained: lvRes.levelsGained + bonusLv.levelsGained,
               hpDelta: lvRes.hpDelta + bonusLv.hpDelta,
               newLevel: bonusLv.newLevel,
+              spGained: (lvRes.spGained || 0) + (bonusLv.spGained || 0),
             };
           }
+          const bSpStr = bonusSp > 0 ? ` · +${bonusSp} SP` : '';
           this.hud.showToast(
-            `★ 일일 의뢰 3종 올클리어 보너스! +${bonusXp} XP${this._formatDropsText(bonusDrops)}`,
+            `★ 일일 의뢰 3종 올클리어 보너스! +${bonusXp} XP${bSpStr}${this._formatDropsText(bonusDrops)}`,
             'xp'
           );
         }
         if (lvRes.levelsGained > 0) {
           this.player.onLevelUp(lvRes.hpDelta);
-          this.hud.showToast(`캐릭터 자동 레벨 업! Lv.${lvRes.newLevel}`, 'xp');
+          this._syncAllEnemyScaling(false);
+          this.hud.showToast(
+            `캐릭터 자동 레벨 업! Lv.${lvRes.newLevel} (+${lvRes.spGained || lvRes.levelsGained} SP · 필드 적 스케일링 반영)`,
+            'xp'
+          );
         }
         this._persistState();
       },
@@ -587,16 +596,22 @@ class GameApp {
       camera: this.camera,
       cameraController: this.cameraController,
       worldLevel: this.stats.worldLevel,
+      playerLevel: this.stats.level,
     };
 
-    const spawnPack = (prefix, enc) => {
+    const spawnPack = (prefix, enc, fallbackOffset = 0) => {
       for (let idx = 0; idx < (enc.enemies || []).length; idx++) {
         const eDef = enc.enemies[idx];
         const factory = ENEMY_FACTORIES[eDef.archetype];
         if (!factory) continue;
+        const zoneLevelOffset =
+          eDef.zoneLevelOffset ??
+          enc.zoneLevelOffset ??
+          (eDef.archetype === 'boss_warden' ? 3 : fallbackOffset);
         const enemy = factory(
           {
             ...eDef,
+            zoneLevelOffset,
             uid: `${prefix}:${enc.id}:${idx}`,
             encounterId: enc.id,
             leashRadius: enc.leashRadius,
@@ -609,13 +624,14 @@ class GameApp {
     };
 
     for (const poi of pois || []) {
+      const poiOffset = poi.zoneLevelOffset ?? 0;
       for (const enc of poi.encounters || []) {
-        spawnPack(poi.id, enc);
+        spawnPack(poi.id, enc, poiOffset);
       }
     }
 
     for (const pack of fieldPacks || []) {
-      spawnPack('field', pack);
+      spawnPack('field', pack, pack.zoneLevelOffset ?? 0);
     }
 
     this.chunkEnemies.set(chunkKey, spawned);
@@ -927,8 +943,12 @@ class GameApp {
         const gainedDrops = this.stats.addDrops(res.drops);
         if (lvRes.levelsGained > 0) {
           this.player.onLevelUp(lvRes.hpDelta);
+          this._syncAllEnemyScaling(false);
           this.audio.playLevelUp();
-          this.hud.showToast(`레벨 업! Lv.${lvRes.newLevel} 달성`, 'xp');
+          this.hud.showToast(
+            `레벨 업! Lv.${lvRes.newLevel} 달성 (+${lvRes.spGained || lvRes.levelsGained} SP)`,
+            'xp'
+          );
         }
         this.vfx.spawnHealBurst(nearest.position, 0xf2d179, 0xfff6cc, 16);
         this.hud.showToast(
@@ -937,6 +957,12 @@ class GameApp {
         );
         this._persistState();
       }
+    }
+  }
+
+  _syncAllEnemyScaling(refillAll = false) {
+    for (const enemy of this.enemies) {
+      enemy.applyScaling(this.stats.worldLevel, this.stats.level, refillAll);
     }
   }
 
@@ -949,7 +975,7 @@ class GameApp {
     this.audio.playBonfireRest();
 
     for (const enemy of this.enemies) {
-      enemy.resetForBonfire(this.stats.worldLevel);
+      enemy.resetForBonfire(this.stats.worldLevel, this.stats.level);
     }
 
     if (showToast) {
@@ -987,7 +1013,7 @@ class GameApp {
       this.player.restAtBonfire(bed.position);
       this.skillSystem.resetTransient();
       for (const enemy of this.enemies) {
-        enemy.resetForBonfire(this.stats.worldLevel);
+        enemy.resetForBonfire(this.stats.worldLevel, this.stats.level);
       }
       const newDay = this.dayNight.sleepToNextMorning();
       this.vfx.spawnHealBurst(this.player.position, 0xffe49e, 0xffffff, 22);
@@ -1097,9 +1123,12 @@ class GameApp {
     const dropStr = this._formatDropsText(gainedDrops);
 
     if (enemy.isBoss) {
+      const isFirstClear = !this.interactables.defeatedBosses.has(enemy.encounterId);
       this.interactables.markBossDefeated(enemy.encounterId);
+      const bossSp = isFirstClear ? this.stats.addSkillPoints(SP_CONFIG.ON_FIRST_BOSS_KILL) : 0;
+      const spBonusStr = bossSp > 0 ? ` · 최초 토벌 +${bossSp} SP!` : '';
       this.hud.showToast(
-        `보스 [Lv.${enemy.level} ${enemy.name}] 격파! +${enemy.xpReward} XP${dropStr}`,
+        `보스 [Lv.${enemy.level} ${enemy.name}] 격파! +${enemy.xpReward} XP${spBonusStr}${dropStr}`,
         'xp'
       );
       this.hud.showZoneBanner('승리', `${enemy.name} 토벌`);
@@ -1120,9 +1149,10 @@ class GameApp {
 
     if (lvRes.levelsGained > 0) {
       this.player.onLevelUp(lvRes.hpDelta);
+      this._syncAllEnemyScaling(false);
       this.audio.playLevelUp();
       this.hud.showToast(
-        `캐릭터 자동 레벨 업! Lv.${lvRes.newLevel} (HP ${this.stats.maxHp} · ATK ${this.stats.baseAtk})`,
+        `캐릭터 자동 레벨 업! Lv.${lvRes.newLevel} (HP ${this.stats.maxHp} · ATK ${this.stats.baseAtk} · +${lvRes.spGained || lvRes.levelsGained} SP)`,
         'xp'
       );
     }

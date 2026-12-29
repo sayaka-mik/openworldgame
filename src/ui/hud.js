@@ -175,7 +175,7 @@ export class HUD {
 
     this.levelEl.textContent = `LV. ${stats.level}`;
     this.wlEl.textContent = `WL ${stats.worldLevel}`;
-    this.xpEl.textContent = `보유 XP ${stats.xp}`;
+    this.xpEl.textContent = `SP ${stats.skillPoints}`;
 
     if (stats.level >= PROGRESSION_CONFIG.MAX_CHAR_LEVEL) {
       this.lvXpFill.style.width = '100%';
