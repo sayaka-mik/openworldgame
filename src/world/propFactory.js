@@ -655,6 +655,31 @@ export class PropFactory {
       };
     }
 
+    if (prop.type === 'camp_tent') {
+      // Lightweight 2-draw-call adventurer canvas A-frame tent (no building bloat)
+      const g = new THREE.Group();
+      g.position.set(prop.x, y, prop.z);
+      g.rotation.y = prop.yaw || 0;
+      const canopy = new THREE.Mesh(
+        new THREE.ConeGeometry(2.15 * s, 2.35 * s, 4),
+        flatMat(0xb8a484)
+      );
+      canopy.position.y = 1.15 * s;
+      canopy.rotation.y = Math.PI / 4;
+      canopy.receiveShadow = true;
+      g.add(canopy);
+      const pole = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.08 * s, 0.08 * s, 2.6 * s, 5),
+        flatMat(palette.woodDark)
+      );
+      pole.position.y = 1.3 * s;
+      g.add(pole);
+      return {
+        mesh: g,
+        colliders: [{ type: 'circle', x: prop.x, z: prop.z, radius: 1.55 * s }],
+      };
+    }
+
     if (prop.type === 'cairn') {
       const g = new THREE.Group();
       g.position.set(prop.x, y, prop.z);

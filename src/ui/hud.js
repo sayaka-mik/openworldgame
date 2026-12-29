@@ -50,6 +50,11 @@ export class HUD {
     this.interactPromptText = document.getElementById('interact-prompt-text');
     this.deathOverlay = document.getElementById('death-overlay');
 
+    this.questTrackerEl = document.getElementById('quest-tracker');
+    this.questTitleEl = document.getElementById('qt-title');
+    this.questGoalEl = document.getElementById('qt-goal');
+    this.lastQuestKey = '';
+
     // Skill bar slots keyed by hotkey [1, 2, E, Q]
     this.hotkeySlots = {};
     for (const hk of HOTKEY_SLOTS) {
@@ -253,7 +258,25 @@ export class HUD {
     }
   }
 
-  updateCompass(cameraForwardXZ, playerPos, poiMarkers, dt = 0.016) {
+  updateQuestTracker(tracked) {
+    if (!this.questTrackerEl) return;
+    if (!tracked) {
+      if (this.lastQuestKey !== '') {
+        this.lastQuestKey = '';
+        this.questTrackerEl.classList.add('hidden');
+      }
+      return;
+    }
+    const key = `${tracked.questId}:${tracked.status}:${tracked.lineText}`;
+    if (key === this.lastQuestKey) return;
+    this.lastQuestKey = key;
+    this.questTrackerEl.classList.remove('hidden');
+    this.questTrackerEl.classList.toggle('ready', tracked.status === 'ready');
+    this.questTitleEl.textContent = tracked.title;
+    this.questGoalEl.textContent = tracked.lineText;
+  }
+
+  updateCompass(cameraForwardXZ, playerPos, poiMarkers, dt = 0.016, trackedQuest = null) {
     this.compassTimer += dt;
     if (this.compassTimer < 0.08) return;
     this.compassTimer = 0;
@@ -270,7 +293,25 @@ export class HUD {
       }
     }
 
-    // Sort POIs by distance & prevent overlapping labels (min 18% bar spacing)
+    const placedPct = [];
+
+    // Gold Quest Objective Pin takes top priority on compass!
+    if (trackedQuest && typeof trackedQuest.pinX === 'number') {
+      const qdx = trackedQuest.pinX - playerPos.x;
+      const qdz = trackedQuest.pinZ - playerPos.z;
+      const qDist = Math.round(Math.hypot(qdx, qdz));
+      const qBearing = Math.atan2(qdx, -qdz);
+      const qDiff = wrapAngle(qBearing - camBearing);
+      const clampedPct = Math.max(24, Math.min(76, 50 + (qDiff / fovSpan) * 100));
+      placedPct.push(clampedPct);
+      const dirHint = qDiff < -fovSpan * 0.48 ? '◀ ' : qDiff > fovSpan * 0.48 ? ' ▶' : '';
+      const shortLabel = trackedQuest.status === 'ready' ? trackedQuest.pinLabel : trackedQuest.title;
+      marks.push(
+        `<span class="compass-mark poi-quest" style="left:${clampedPct.toFixed(1)}%">${dirHint === '◀ ' ? '◀ ' : ''}★ ${shortLabel} (${qDist}u)${dirHint === ' ▶' ? ' ▶' : ''}</span>`
+      );
+    }
+
+    // Sort POIs by distance & prevent overlapping labels
     const visiblePois = [];
     for (const poi of poiMarkers) {
       const dx = poi.x - playerPos.x;
@@ -285,7 +326,6 @@ export class HUD {
     }
     visiblePois.sort((a, b) => a.dist - b.dist);
 
-    const placedPct = [];
     for (const item of visiblePois) {
       const tooClose = placedPct.some((p) => Math.abs(p - item.pct) < 30);
       if (tooClose) continue;

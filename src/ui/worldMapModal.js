@@ -18,6 +18,7 @@ export class WorldMapModal {
     this.ctx = this.canvas.getContext('2d');
     this.coordsEl = document.getElementById('map-player-coords');
     this.bonfireListEl = document.getElementById('map-bonfire-list');
+    this.questBoxEl = document.getElementById('map-quest-box');
     this.openGrowthBtn = document.getElementById('map-open-growth-btn');
 
     this.baseLayer = document.createElement('canvas');
@@ -241,6 +242,47 @@ export class WorldMapModal {
       ctx.strokeText(poi.name, px, py - 12);
       ctx.fillStyle = '#f2f7fa';
       ctx.fillText(poi.name, px, py - 12);
+
+      // Draw dedicated Bonfire status dot for all 7 bonfire shelters (lit=gold, unlit=muted grey)
+      if (poi.bonfire) {
+        const [bx, by] = this.worldToCanvas(poi.bonfire.x, poi.bonfire.z);
+        const lit = discovered.has(poi.bonfire.id);
+        ctx.beginPath();
+        ctx.arc(bx, by, 5, 0, Math.PI * 2);
+        ctx.fillStyle = lit ? '#ffbe55' : '#6f7b85';
+        ctx.fill();
+        ctx.lineWidth = 1.6;
+        ctx.strokeStyle = '#121820';
+        ctx.stroke();
+      }
+    }
+
+    // Draw Gold Quest Objective Star Pin on 2D World Map!
+    if (state.trackedQuest && typeof state.trackedQuest.pinX === 'number') {
+      const [qx, qy] = this.worldToCanvas(state.trackedQuest.pinX, state.trackedQuest.pinZ);
+      ctx.beginPath();
+      ctx.arc(qx, qy, 12, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255, 224, 102, 0.25)';
+      ctx.fill();
+      ctx.lineWidth = 2.2;
+      ctx.strokeStyle = '#ffe066';
+      ctx.stroke();
+
+      ctx.font = '900 15px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#ffe87c';
+      ctx.fillText('★', qx, qy + 1);
+      ctx.textBaseline = 'alphabetic';
+    }
+
+    if (this.questBoxEl) {
+      if (state.trackedQuest) {
+        this.questBoxEl.classList.remove('hidden');
+        this.questBoxEl.innerHTML = `<strong>★ ${state.trackedQuest.title}</strong><br>${state.trackedQuest.lineText}`;
+      } else {
+        this.questBoxEl.classList.add('hidden');
+      }
     }
 
     // Draw Player Arrow

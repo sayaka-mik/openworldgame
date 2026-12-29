@@ -71,6 +71,15 @@
         </div>
       </div>
 
+      <!-- Active Tracked Quest 1-Line Chip -->
+      <div class="hud-panel quest-tracker-chip hidden" id="quest-tracker">
+        <span class="qt-star">★</span>
+        <div class="qt-text-wrap">
+          <div class="qt-title" id="qt-title">안개 연못가 정찰</div>
+          <div class="qt-goal" id="qt-goal">연못가 슬라임 토벌 0/4</div>
+        </div>
+      </div>
+
       <!-- Top Center: Compass, Boss Bar & Zone Banner -->
       <div class="top-center">
         <div class="compass-bar" id="hud-compass">
@@ -348,6 +357,24 @@
       </div>
     </div>
 
+    <!-- Bottom Concise NPC Dialogue Box [F] -->
+    <div class="dialogue-backdrop hidden" id="dialogue-modal">
+      <div class="dialogue-card">
+        <div class="dialogue-header">
+          <div class="dialogue-speaker">
+            <strong id="dlg-speaker-name">경비대장</strong>
+            <span class="dlg-role-pill" id="dlg-speaker-role">강변 마을 경비대</span>
+          </div>
+          <button class="close-btn compact-btn" id="dlg-close-btn" type="button">닫기</button>
+        </div>
+        <div class="dialogue-body" id="dlg-body-text"></div>
+        <div class="dialogue-footer">
+          <div class="dialogue-reward hidden" id="dlg-reward-line"></div>
+          <button class="accent-btn dlg-action-btn hidden" id="dlg-primary-btn" type="button">의뢰 수락</button>
+        </div>
+      </div>
+    </div>
+
     <!-- Anytime Growth / Ascension / World Level Modal [F] -->
     <div class="modal-backdrop hidden" id="stat-modal">
       <div class="stat-card">
@@ -446,11 +473,13 @@
             <div class="map-coords" id="map-player-coords">현재 위치: (0, 320)</div>
             <div class="map-legend">
               <div><span class="dot dot-bonfire"></span> 발견한 화톳불 (클릭/터치로 빠른 이동)</div>
+              <div><span class="dot dot-quest"></span> ★ 추적 중인 의뢰 목표 위치</div>
               <div><span class="dot dot-pond"></span> 안개 얕은 연못 (전용 BGM)</div>
               <div><span class="dot dot-camp"></span> 야영지 / 유적 / 전망대</div>
-              <div><span class="dot dot-field"></span> 야생 몬스터 군락 (불규칙 배치)</div>
+              <div><span class="dot dot-field"></span> 생태 군락 (황금 테두리: 전멸 보상 상자)</div>
               <div><span class="dot dot-boss"></span> 북부 성채 엘리트 보스</div>
             </div>
+            <div class="map-quest-box hidden" id="map-quest-box"></div>
             <h3 class="map-subhead">화톳불 빠른 이동</h3>
             <div class="map-bonfire-list" id="map-bonfire-list"></div>
             <button class="secondary-btn" id="map-open-growth-btn" type="button">

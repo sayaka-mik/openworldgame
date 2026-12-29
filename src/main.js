@@ -16,6 +16,8 @@ import { MATERIAL_LABELS, PlayerStats, SKILL_META } from './gameplay/stats.js';
 import { SkillSystem } from './gameplay/skills.js';
 import { Player } from './gameplay/player.js';
 import { InteractableManager } from './gameplay/interactables.js';
+import { QuestSystem } from './gameplay/questSystem.js';
+import { NpcManager } from './gameplay/npcManager.js';
 import { SlimeEnemy } from './gameplay/enemies/slime.js';
 import { RaiderEnemy } from './gameplay/enemies/raider.js';
 import { ShamanEnemy } from './gameplay/enemies/shaman.js';
@@ -28,6 +30,7 @@ import { FloatingTextManager } from './ui/floatingNumbers.js';
 import { MobileControls } from './ui/mobileControls.js';
 import { StatModal } from './ui/statModal.js';
 import { WorldMapModal } from './ui/worldMapModal.js';
+import { DialogueModal } from './ui/dialogueModal.js';
 import { DebugOverlay } from './ui/debugOverlay.js';
 
 const ENEMY_FACTORIES = {
@@ -127,9 +130,30 @@ class GameApp {
     );
     this.regionManager.initMacroWorld(this.macro);
 
-    // Layer 3b: Deterministic irregular-spacing roaming monster packs strictly on valid ground
+    // Layer 3b: Deterministic ecosystem-driven monster packs strictly on valid ground
     this.fieldMonsterPacks = generateFieldMonsterPacks(this.macro, this.terrain);
     this.regionManager.setFieldMonsterPacks(this.fieldMonsterPacks);
+
+    // Step 09: Declarative Quest System + 9 NPCs (4 ambient vignettes + 5 quest givers)
+    this.questSystem = new QuestSystem({
+      onQuestReady: (questDef) => {
+        this.audio.playLevelUp();
+        this.hud.showToast(
+          `의뢰 목표 달성! [${questDef.npc.name}]에게 돌아가 보상 받기`,
+          'xp'
+        );
+      },
+      onChange: () => {
+        if (this.npcManager) this.npcManager.refreshQuestVisuals();
+        this._persistState();
+      },
+    });
+    this.questSystem.loadState(
+      saved?.questData,
+      this.interactables.discoveredBonfires,
+      this.interactables.defeatedBosses
+    );
+    this.npcManager = new NpcManager(this.worldRoot, this.terrain, this.camera, this.questSystem);
 
     this.player = new Player(
       this.worldRoot,
@@ -210,6 +234,50 @@ class GameApp {
       },
     });
 
+    this.dialogueModal = new DialogueModal({
+      onOpenChange: () => this._syncModalState(),
+      onAcceptQuest: (questId) => {
+        this.audio.playUiClick();
+        const ok = this.questSystem.acceptQuest(
+          questId,
+          this.interactables.discoveredBonfires,
+          this.interactables.defeatedBosses
+        );
+        if (ok) {
+          const def = this.questSystem.getQuestDef(questId);
+          this.hud.showToast(`의뢰 수락: [${def.title}] (나침반 ★ 추적 시작)`, 'xp');
+        }
+      },
+      onCompleteQuest: (questId) => {
+        const res = this.questSystem.completeQuest(questId);
+        if (!res) return;
+        this.audio.playLevelUp();
+        const scaledXp = Math.round((res.rewards.xp || 0) * this.stats.rewardMultiplier);
+        const lvRes = this.stats.addXp(scaledXp);
+        const gainedDrops = this.stats.addDrops(res.rewards.drops);
+        this.vfx.spawnHealBurst(this.player.position, 0xf2d179, 0xfff6cc, 20);
+        this.hud.showToast(
+          `의뢰 완료! [${res.quest.title}] +${scaledXp} XP${this._formatDropsText(gainedDrops)}`,
+          'xp'
+        );
+        if (lvRes.levelsGained > 0) {
+          this.player.onLevelUp(lvRes.hpDelta);
+          this.hud.showToast(`캐릭터 자동 레벨 업! Lv.${lvRes.newLevel}`, 'xp');
+        }
+        this._persistState();
+      },
+    });
+
+    // Clicking the 1-line quest tracker chip opens the World Map showing the gold quest pin
+    const qtChip = document.getElementById('quest-tracker');
+    if (qtChip) {
+      qtChip.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.audio.playUiClick();
+        this._openWorldMap();
+      });
+    }
+
     this.debugOverlay = new DebugOverlay((visible) => {
       this.regionManager.setDebugAnchorsVisible(visible);
     });
@@ -245,16 +313,13 @@ class GameApp {
       onOpenMap: () => {
         this.audio.playUiClick();
         if (this.statModal.isOpen) this.statModal.close();
-        this.worldMapModal.toggle({
-          playerPos: this.player.position,
-          playerYaw: this.player.yaw,
-          discoveredBonfires: this.interactables.discoveredBonfires,
-          fieldMonsterPacks: this.fieldMonsterPacks,
-        });
+        if (this.dialogueModal.isOpen) this.dialogueModal.close();
+        this._toggleWorldMap();
       },
       onOpenGrowth: () => {
         this.audio.playUiClick();
         if (this.worldMapModal.isOpen) this.worldMapModal.close();
+        if (this.dialogueModal.isOpen) this.dialogueModal.close();
         if (this.statModal.isOpen) this.statModal.close();
         else this.statModal.open();
       },
@@ -308,7 +373,27 @@ class GameApp {
   }
 
   _isAnyModalOpen() {
-    return this.statModal.isOpen || this.worldMapModal.isOpen;
+    return this.statModal.isOpen || this.worldMapModal.isOpen || this.dialogueModal.isOpen;
+  }
+
+  _getMapModalState() {
+    return {
+      playerPos: this.player.position,
+      playerYaw: this.player.yaw,
+      discoveredBonfires: this.interactables.discoveredBonfires,
+      fieldMonsterPacks: this.fieldMonsterPacks,
+      trackedQuest: this.questSystem ? this.questSystem.getTrackedDisplay() : null,
+    };
+  }
+
+  _openWorldMap() {
+    if (this.statModal.isOpen) this.statModal.close();
+    if (this.dialogueModal.isOpen) this.dialogueModal.close();
+    this.worldMapModal.open(this._getMapModalState());
+  }
+
+  _toggleWorldMap() {
+    this.worldMapModal.toggle(this._getMapModalState());
   }
 
   _syncModalState() {
@@ -499,24 +584,24 @@ class GameApp {
 
       if (e.code === 'KeyM') {
         if (this.statModal.isOpen) this.statModal.close();
-        this.worldMapModal.toggle({
-          playerPos: this.player.position,
-          playerYaw: this.player.yaw,
-          discoveredBonfires: this.interactables.discoveredBonfires,
-          fieldMonsterPacks: this.fieldMonsterPacks,
-        });
+        if (this.dialogueModal.isOpen) this.dialogueModal.close();
+        this._toggleWorldMap();
         return;
       }
 
       if (e.code === 'Escape') {
         if (this.mobileControls) this.mobileControls.closeCameraPopover();
+        if (this.dialogueModal.isOpen) this.dialogueModal.close();
         if (this.statModal.isOpen) this.statModal.close();
         if (this.worldMapModal.isOpen) this.worldMapModal.close();
         return;
       }
 
       if (e.code === 'KeyF') {
-        if (this.statModal.isOpen) {
+        if (this.dialogueModal.isOpen) {
+          this.audio.playUiClick();
+          this.dialogueModal.close();
+        } else if (this.statModal.isOpen) {
           this.audio.playUiClick();
           this.statModal.close();
         } else if (this.worldMapModal.isOpen) {
@@ -674,55 +759,55 @@ class GameApp {
     this.hud.showToast(`${bonfire.name}(으)로 워프 완료`);
   }
 
-  _checkBonfireDiscovery() {
-    for (const poi of this.macro.pois || []) {
-      if (!poi.bonfire) continue;
-      if (this.interactables.discoveredBonfires.has(poi.bonfire.id)) continue;
-      const d = Math.hypot(
-        this.player.position.x - poi.bonfire.x,
-        this.player.position.z - poi.bonfire.z
-      );
-      if (d <= 16) {
-        this.interactables.discoverBonfire(poi.bonfire.id);
-        this.audio.playBonfireRest();
-        this.vfx.spawnHealBurst(
-          new THREE.Vector3(
-            poi.bonfire.x,
-            this.terrain.getGroundHeight(poi.bonfire.x, poi.bonfire.z),
-            poi.bonfire.z
-          ),
-          0xffbe55,
-          0xfff0c2,
-          18
-        );
-        this.hud.showToast(`화톳불 발견! [${poi.bonfire.name}] 빠른 이동 해금`, 'xp');
-        this._persistState();
-      }
-    }
-  }
-
   _handleFKey() {
     if (this.player.dead) return;
+
+    // 1. Check nearby Quest Retrieve Item or NPC first
+    const npcTarget = this.npcManager ? this.npcManager.getNearestTarget(this.player.position) : null;
+    if (npcTarget) {
+      if (npcTarget.type === 'quest_item') {
+        const retrievedName = this.questSystem.onQuestItemRetrieved(npcTarget.id);
+        if (retrievedName) {
+          this.audio.playChestOpen();
+          this.vfx.spawnHealBurst(npcTarget.position, 0xffe066, 0xffffff, 16);
+          this.hud.showToast(`[${retrievedName}] 회수 완료!`, 'xp');
+          this._persistState();
+        }
+        return;
+      }
+      if (npcTarget.type === 'npc') {
+        this.audio.playUiClick();
+        const questDef = npcTarget.questId ? this.questSystem.getQuestDef(npcTarget.questId) : null;
+        const questState = questDef ? this.questSystem.getQuestState(questDef.id) : null;
+        this.dialogueModal.openForNpc(npcTarget, questDef, questState);
+        return;
+      }
+    }
+
     const nearest = this.interactables.getNearestInteractable(this.player.position);
 
-    // Away from chests & bonfires: F opens Growth / Ascension / World Level modal anywhere!
+    // 2. Away from interactables: F opens Growth / Ascension / World Level modal anywhere!
     if (!nearest) {
       this.audio.playUiClick();
       this.statModal.open();
       return;
     }
 
-    // Near Bonfire: Rest (full heal + respawn) & open Map/Warp screen
+    // 3. Near Bonfire: Light undiscovered bonfire first; if already lit, Rest & open Map/Warp screen
     if (nearest.type === 'bonfire') {
       this.activeBonfire = nearest;
-      this.interactables.discoverBonfire(nearest.id);
+      const newlyLit = this.interactables.discoverBonfire(nearest.id);
+      if (newlyLit) {
+        this.player.restAtBonfire(nearest.position);
+        this.audio.playLevelUp();
+        this.vfx.spawnHealBurst(nearest.position, 0xffbe55, 0xfff0c2, 22);
+        this.hud.showToast(`화톳불 점화 완료! [${nearest.name}] 빠른 이동 해금`, 'xp');
+        this.questSystem.onBonfireLit(nearest.id);
+        this._persistState();
+        return;
+      }
       this._restAtCurrentBonfire(true);
-      this.worldMapModal.open({
-        playerPos: this.player.position,
-        playerYaw: this.player.yaw,
-        discoveredBonfires: this.interactables.discoveredBonfires,
-        fieldMonsterPacks: this.fieldMonsterPacks,
-      });
+      this._openWorldMap();
       return;
     }
 
@@ -768,6 +853,10 @@ class GameApp {
     if (showToast) {
       this.hud.showToast('화톳불 휴식 완료 — 체력 회복 및 필드 재정비');
     }
+    if (this.questSystem) {
+      this.questSystem.onEnemyKilled(enemy);
+    }
+
     this._persistState();
   }
 
@@ -780,6 +869,8 @@ class GameApp {
     this.interactables.defeatedBosses.clear();
     this.interactables.clearedEncounters.clear();
     this.interactables.discoveredBonfires.clear();
+    if (this.questSystem) this.questSystem.resetAll();
+    if (this.npcManager) this.npcManager.refreshQuestVisuals();
     for (const poi of this.macro.pois || []) {
       if (poi.bonfire?.discoveredByDefault) {
         this.interactables.discoveredBonfires.add(poi.bonfire.id);
@@ -808,6 +899,7 @@ class GameApp {
     this.saveSystem.save({
       stats: this.stats.serialize(),
       cameraSettings: this.cameraController.getInvertSettings(),
+      questData: this.questSystem ? this.questSystem.serialize() : null,
       ...this.interactables.serializeState(),
     });
   }
@@ -886,6 +978,10 @@ class GameApp {
         `캐릭터 자동 레벨 업! Lv.${lvRes.newLevel} (HP ${this.stats.maxHp} · ATK ${this.stats.baseAtk})`,
         'xp'
       );
+    }
+
+    if (this.questSystem) {
+      this.questSystem.onEnemyKilled(enemy);
     }
 
     this._persistState();
@@ -974,11 +1070,11 @@ class GameApp {
     this._updateFloatingOrigin();
     this.regionManager.updateStreaming(this.player.position.x, this.player.position.z);
     this.regionManager.updateVistaProxies(this.player.position.x, this.player.position.z);
-    this._checkBonfireDiscovery();
 
-    // Update VFX, props, interactables & spatial BGM crossfade
+    // Update VFX, props, interactables, NPCs & spatial BGM crossfade
     this.vfx.update(dt);
     this.interactables.update(this.elapsedTime, dt);
+    if (this.npcManager) this.npcManager.update(this.elapsedTime, dt, this.player.position);
     this.regionManager.updateAnimatedProps(this.elapsedTime, dt);
 
     const zoneInfo = this.regionManager.getZoneAt(this.player.position.x, this.player.position.z);
@@ -1009,8 +1105,10 @@ class GameApp {
       this.camera.position.z
     );
 
-    // Throttled HUD, World-Projected Overhead HP/ST & Floating Combat Numbers
+    // Throttled HUD, World-Projected Overhead HP/ST, Quest Tracker & Floating Combat Numbers
+    const trackedQuest = this.questSystem ? this.questSystem.getTrackedDisplay() : null;
     this.hud.updatePlayer(this.player, this.stats, this.skillSystem, dt, this.mobileControls);
+    this.hud.updateQuestTracker(trackedQuest);
     this.hud.updateOverheadPosition(this.player, this.camera, this.renderOrigin, this._isAnyModalOpen());
     this.floatingText.update(dt, this.camera, this.renderOrigin);
     this.hud.updateZone(zoneInfo, dt);
@@ -1018,12 +1116,18 @@ class GameApp {
       this.cameraController.getForwardXZ(),
       this.player.position,
       this.poiMarkers,
-      dt
+      dt,
+      trackedQuest
     );
 
-    const nearest = this.interactables.getNearestInteractable(this.player.position);
+    const npcTarget = this.npcManager ? this.npcManager.getNearestTarget(this.player.position) : null;
+    const nearest = npcTarget ? null : this.interactables.getNearestInteractable(this.player.position);
     const promptText =
-      this._isAnyModalOpen() || this.player.dead ? null : this.interactables.getPromptText(nearest);
+      this._isAnyModalOpen() || this.player.dead
+        ? null
+        : npcTarget
+          ? this.npcManager.getPromptText(npcTarget)
+          : this.interactables.getPromptText(nearest);
     this.hud.updateInteractPrompt(promptText);
     if (this.mobileControls) this.mobileControls.syncInteractPrompt(promptText);
 

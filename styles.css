@@ -556,6 +556,161 @@ body.touch-mode #game-canvas {
   color: #e09f70;
 }
 
+.compass-mark.poi-quest {
+  color: #ffe270;
+  font-weight: 800;
+  text-shadow: 0 0 8px rgba(255, 214, 74, 0.78);
+}
+
+/* 1-Line Active Quest Tracker Chip (below Top-Left status) */
+.quest-tracker-chip {
+  position: absolute;
+  top: calc(114px + env(safe-area-inset-top, 0px));
+  left: calc(14px + env(safe-area-inset-left, 0px));
+  max-width: min(296px, 64vw);
+  padding: 7px 11px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-left: 3px solid #f5cf64;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.quest-tracker-chip.ready {
+  border-left-color: #7ef2ad;
+  background: rgba(18, 34, 28, 0.86);
+}
+
+.qt-star {
+  color: #ffe066;
+  font-size: 14px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.qt-text-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.qt-title {
+  font-size: 11px;
+  font-weight: 800;
+  color: #fce295;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.qt-goal {
+  font-size: 11px;
+  color: #e6eff4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Concise Bottom NPC Dialogue Box */
+.dialogue-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 32;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 18px 16px calc(24px + env(safe-area-inset-bottom, 0px));
+  background: linear-gradient(180deg, rgba(8, 12, 16, 0) 45%, rgba(8, 12, 16, 0.65) 100%);
+  pointer-events: auto;
+}
+
+.dialogue-card {
+  width: min(640px, 96vw);
+  background: rgba(14, 21, 29, 0.95);
+  border: 1px solid rgba(196, 218, 232, 0.36);
+  border-radius: 14px;
+  padding: 14px 18px;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.62);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.dialogue-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  padding-bottom: 8px;
+}
+
+.dialogue-speaker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dialogue-speaker strong {
+  font-size: 16px;
+  color: #fce295;
+}
+
+.dlg-role-pill {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(140, 201, 217, 0.16);
+  color: #a9e1ef;
+}
+
+.dialogue-body {
+  font-size: 13.5px;
+  line-height: 1.58;
+  color: #ebf3f7;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.dialogue-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 4px;
+}
+
+.dialogue-reward {
+  font-size: 12px;
+  font-weight: 700;
+  color: #f5d882;
+}
+
+.dlg-action-btn {
+  width: auto;
+  min-width: 136px;
+  padding: 8px 18px;
+}
+
+.dot-quest {
+  background: #ffe066;
+}
+
+.map-quest-box {
+  font-size: 12px;
+  line-height: 1.45;
+  color: #fce8a8;
+  background: rgba(245, 207, 100, 0.12);
+  border: 1px solid rgba(245, 207, 100, 0.36);
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+
 .compass-caret {
   position: absolute;
   top: 0;
@@ -1957,6 +2112,17 @@ body.touch-mode .mobile-controls-layer {
 
 /* Responsive Mobile Landscape & Portrait Layout */
 @media (max-width: 960px) {
+  .quest-tracker-chip {
+    top: calc(96px + env(safe-area-inset-top, 0px));
+    max-width: 214px;
+    padding: 5px 8px;
+  }
+
+  .qt-title,
+  .qt-goal {
+    font-size: 9.8px;
+  }
+
   .player-status {
     width: 214px;
     padding: 8px 10px;
@@ -2095,6 +2261,13 @@ body.touch-mode .mobile-controls-layer {
 
 /* Portrait phone layout: keep top HUD clean & non-overlapping */
 @media (max-width: 580px) {
+  .quest-tracker-chip {
+    top: calc(146px + env(safe-area-inset-top, 0px));
+    left: 50%;
+    transform: translateX(-50%);
+    max-width: 88vw;
+  }
+
   .player-status {
     left: calc(10px + env(safe-area-inset-left, 0px));
     width: calc(100vw - 188px);

@@ -220,13 +220,20 @@ export const EASTERN_PLAINS_MACRO = {
     {
       id: 'misty_shallow_pond_poi',
       name: '안개 얕은 연못',
-      zoneRadius: 82,
+      zoneRadius: 96,
       x: -290,
       z: 140,
       padRadius: 0,
       clearRadius: 46,
       bgm: 'pond',
       mapIcon: 'pond',
+      bonfire: {
+        id: 'bonfire_misty_pond',
+        name: '안개 얕은 연못가 화톳불',
+        x: -245,
+        z: 190,
+        discoveredByDefault: false,
+      },
       landmarks: [
         {
           id: 'pond_monolith',
@@ -265,12 +272,14 @@ export const EASTERN_PLAINS_MACRO = {
         { type: 'pillar', x: -262, z: 158, height: 3.2, scale: 1.0 },
         { type: 'pillar', x: -316, z: 118, height: 2.5, scale: 0.95 },
         { type: 'cairn', x: -254, z: 174, scale: 1.1 },
+        { type: 'camp_tent', x: -250, z: 195, yaw: 0.7, scale: 1.0 },
+        { type: 'signpost', x: -242, z: 185 },
       ],
     },
     {
       id: 'east_meadow_camp',
       name: '동부 초원 야영지',
-      zoneRadius: 68,
+      zoneRadius: 76,
       x: 270,
       z: 190,
       padRadius: 24,
@@ -279,6 +288,13 @@ export const EASTERN_PLAINS_MACRO = {
       clearRadius: 34,
       bgm: 'meadow',
       mapIcon: 'camp',
+      bonfire: {
+        id: 'bonfire_east_camp',
+        name: '동부 초원 야영지 화톳불',
+        x: 248,
+        z: 206,
+        discoveredByDefault: false,
+      },
       landmarks: [
         {
           id: 'east_camp_watchtower',
@@ -295,11 +311,11 @@ export const EASTERN_PLAINS_MACRO = {
       encounters: [
         {
           id: 'enc_east_meadow_camp',
-          leashRadius: 36,
+          leashRadius: 34,
           enemies: [
-            { archetype: 'shield_raider', level: 4, x: 262, z: 186, yaw: -1.4 },
-            { archetype: 'raider', level: 4, x: 264, z: 196, yaw: -1.6 },
-            { archetype: 'shaman', level: 4, x: 277, z: 190, yaw: -1.5 },
+            { archetype: 'shield_raider', level: 4, x: 268, z: 184, yaw: -1.4 },
+            { archetype: 'raider', level: 4, x: 270, z: 193, yaw: -1.6 },
+            { archetype: 'shaman', level: 4, x: 282, z: 188, yaw: -1.5 },
           ],
         },
       ],
@@ -307,7 +323,7 @@ export const EASTERN_PLAINS_MACRO = {
         {
           id: 'chest_east_meadow',
           name: '동부 야영지 보물 상자',
-          x: 282,
+          x: 284,
           z: 194,
           yaw: -Math.PI / 2,
           xpReward: 145,
@@ -315,12 +331,14 @@ export const EASTERN_PLAINS_MACRO = {
         },
       ],
       props: [
-        { type: 'brazier', x: 270, z: 190, scale: 1.1 },
-        { type: 'palisade', x: 262, z: 179, yaw: 0.4, scale: 1.1 },
-        { type: 'palisade', x: 262, z: 201, yaw: -0.4, scale: 1.1 },
-        { type: 'palisade', x: 285, z: 185, yaw: 1.4, scale: 1.1 },
-        { type: 'palisade', x: 285, z: 196, yaw: 1.7, scale: 1.1 },
+        { type: 'brazier', x: 272, z: 188, scale: 1.1 },
+        { type: 'palisade', x: 264, z: 177, yaw: 0.4, scale: 1.1 },
+        { type: 'palisade', x: 264, z: 200, yaw: -0.4, scale: 1.1 },
+        { type: 'palisade', x: 286, z: 184, yaw: 1.4, scale: 1.1 },
+        { type: 'palisade', x: 286, z: 196, yaw: 1.7, scale: 1.1 },
         { type: 'crate', x: 278, z: 198, yaw: 0.3, scale: 1.0 },
+        { type: 'camp_tent', x: 242, z: 210, yaw: 0.5, scale: 1.0 },
+        { type: 'signpost', x: 252, z: 204 },
       ],
     },
     {
@@ -374,7 +392,7 @@ export const EASTERN_PLAINS_MACRO = {
     {
       id: 'riverside_ruins',
       name: '강변 고대 유적',
-      zoneRadius: 72,
+      zoneRadius: 84,
       x: 290,
       z: -120,
       padRadius: 24,
@@ -383,6 +401,13 @@ export const EASTERN_PLAINS_MACRO = {
       clearRadius: 34,
       bgm: 'roots',
       mapIcon: 'camp',
+      bonfire: {
+        id: 'bonfire_riverside_ruins',
+        name: '강변 고대 유적 입구 화톳불',
+        x: 244,
+        z: -92,
+        discoveredByDefault: false,
+      },
       landmarks: [
         {
           id: 'ruins_main_arch',
@@ -423,12 +448,14 @@ export const EASTERN_PLAINS_MACRO = {
         { type: 'pillar', x: 304, z: -120, height: 3.8, scale: 1.05 },
         { type: 'pillar', x: 280, z: -104, height: 2.8, scale: 0.95 },
         { type: 'brazier', x: 290, z: -118, scale: 1.0 },
+        { type: 'camp_tent', x: 240, z: -96, yaw: 2.1, scale: 1.0 },
+        { type: 'signpost', x: 248, z: -89 },
       ],
     },
     {
       id: 'west_foothill_outcrop',
       name: '서부 구릉 전망대',
-      zoneRadius: 72,
+      zoneRadius: 84,
       x: -320,
       z: -420,
       padRadius: 24,
@@ -437,6 +464,13 @@ export const EASTERN_PLAINS_MACRO = {
       clearRadius: 34,
       bgm: 'cliffs',
       mapIcon: 'camp',
+      bonfire: {
+        id: 'bonfire_west_foothill',
+        name: '서부 구릉 전망대 화톳불',
+        x: -306,
+        z: -374,
+        discoveredByDefault: false,
+      },
       landmarks: [
         {
           id: 'foothill_watch_arch',
@@ -472,6 +506,8 @@ export const EASTERN_PLAINS_MACRO = {
       props: [
         { type: 'brazier', x: -312, z: -428, scale: 1.0 },
         { type: 'pillar', x: -334, z: -424, height: 4.5, scale: 1.0 },
+        { type: 'camp_tent', x: -300, z: -376, yaw: -0.6, scale: 1.0 },
+        { type: 'signpost', x: -310, z: -378 },
       ],
     },
     {

@@ -409,11 +409,17 @@ export class MobileControls {
     this.interactFloatBtn.classList.remove('hidden');
     if (this.interactFloatLabel) {
       // Compact mobile label
-      const short = promptText.includes('화톳불')
-        ? '화톳불 휴식/워프'
-        : promptText.includes('상자')
-          ? '상자 열기'
-          : promptText;
+      const short = promptText.includes('점화하기')
+        ? '화톳불 점화'
+        : promptText.includes('화톳불')
+          ? '화톳불 휴식/워프'
+          : promptText.includes('상자')
+            ? '상자 열기'
+            : promptText.includes('회수')
+              ? '아이템 회수'
+              : promptText.includes('의뢰') || promptText.includes('대화')
+                ? promptText.split('—')[0].trim()
+                : promptText;
       this.interactFloatLabel.textContent = short;
     }
   }

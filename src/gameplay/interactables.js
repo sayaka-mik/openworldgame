@@ -54,7 +54,15 @@ export class InteractableManager {
   discoverBonfire(id) {
     if (this.discoveredBonfires.has(id)) return false;
     this.discoveredBonfires.add(id);
+    const entry = this.items.get(id);
+    if (entry && entry.syncLitVisual) {
+      entry.syncLitVisual();
+    }
     return true;
+  }
+
+  isBonfireLit(id) {
+    return this.discoveredBonfires.has(id);
   }
 
   markBossDefeated(encounterId) {
@@ -191,14 +199,24 @@ export class InteractableManager {
     flameCore.position.y = 0.56;
     g.add(flameCore);
 
+    const isLit = this.discoveredBonfires.has(def.id);
+    flameOuter.visible = isLit;
+    flameCore.visible = isLit;
+
     this.scene.add(g);
 
-    return {
+    const entry = {
       ...def,
       regionKey,
       position: new THREE.Vector3(def.x, y, def.z),
       group: g,
+      syncLitVisual: () => {
+        const lit = this.discoveredBonfires.has(def.id);
+        flameOuter.visible = lit;
+        flameCore.visible = lit;
+      },
       animate: (time) => {
+        if (!flameOuter.visible) return;
         const flicker = 1 + Math.sin(time * 9.5) * 0.12 + Math.cos(time * 15.2) * 0.07;
         flameOuter.scale.set(0.95 + (flicker - 1) * 0.5, flicker, 0.95 + (flicker - 1) * 0.5);
         flameOuter.rotation.y = time * 1.8;
@@ -206,6 +224,7 @@ export class InteractableManager {
         flameCore.position.y = 0.55 + Math.sin(time * 7.2) * 0.06;
       },
     };
+    return entry;
   }
 
   _createChest(def, y, palette, regionKey) {
@@ -303,6 +322,9 @@ export class InteractableManager {
   getPromptText(item) {
     if (!item) return null;
     if (item.type === 'bonfire') {
+      if (!this.discoveredBonfires.has(item.id)) {
+        return `${item.name} 점화하기 (빠른 이동 해금)`;
+      }
       return `${item.name} — 회복 및 화톳불 워프`;
     }
     if (item.type === 'chest') {
