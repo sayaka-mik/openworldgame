@@ -2,7 +2,13 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta
+    name="viewport"
+    content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+  />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>Dawn Basin — Open-World 3D Adventure</title>
   <link rel="stylesheet" href="./styles.css" />
   <script type="importmap">
@@ -81,35 +87,87 @@
         </div>
 
         <div class="zone-banner" id="zone-banner">
-          <div class="zone-banner-sub" id="zone-banner-sub">여명의 분지</div>
-          <div class="zone-banner-title" id="zone-banner-title">여명의 화톳불</div>
+          <div class="zone-banner-sub" id="zone-banner-sub">동부 들판</div>
+          <div class="zone-banner-title" id="zone-banner-title">중부 강변 마을</div>
         </div>
       </div>
 
-      <!-- Top Right: Controls Legend -->
-      <div class="hud-panel controls-panel">
-        <div><span class="keycap">WASD</span> 이동 · <span class="keycap">Space</span> 점프 · <span class="keycap">RMB</span> 구르기</div>
-        <div><span class="keycap">LMB</span> 평타 · <span class="keycap">1</span> <span class="keycap">2</span> <span class="keycap">E</span> 스킬 · <span class="keycap">Q</span> 심판</div>
-        <div><span class="keycap">F</span> 성장/상호작용 · <span class="keycap">M</span> 지도/워프 · <span class="keycap">B</span> 음소거</div>
-        <div class="bgm-status" id="hud-bgm-status">♪ BGM 대기 (클릭 시작)</div>
+      <!-- Top Right: Unified Quick Action Toolbar (Desktop & Mobile) -->
+      <div class="top-right-dock">
+        <div class="quick-toolbar" id="quick-toolbar">
+          <button class="util-btn" id="btn-map" type="button" title="월드 지도 / 빠른 이동 (M)">
+            <svg class="util-svg" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M9 4L3 6.5v13l6-2.5 6 2.5 6-2.5v-13L15 6.5 9 4zm0 2.2l6 2.5v9.1l-6-2.5V6.2z" />
+            </svg>
+            <span class="util-label">지도</span>
+          </button>
+
+          <button class="util-btn accent-util" id="btn-growth" type="button" title="스킬 성장 · 돌파 · 월드 등급 (F)">
+            <svg class="util-svg" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 2l2.6 6.2L21 10.5l-5 4.4 1.6 6.6L12 18l-5.6 3.5L8 14.9 3 10.5l6.4-2.3L12 2z" />
+            </svg>
+            <span class="util-label">성장</span>
+          </button>
+
+          <div class="util-divider"></div>
+
+          <button class="util-btn compact-util" id="btn-zoom-in" type="button" title="카메라 줌 인">
+            <span class="util-icon">+</span>
+            <span class="util-label">확대</span>
+          </button>
+
+          <button class="util-btn compact-util" id="btn-zoom-out" type="button" title="카메라 줌 아웃">
+            <span class="util-icon">−</span>
+            <span class="util-label">축소</span>
+          </button>
+
+          <button class="util-btn compact-util" id="btn-fullscreen" type="button" title="전체화면 전환">
+            <svg class="util-svg" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 9V4h5v2H6v3H4zm11-5h5v5h-2V6h-3V4zM4 15h2v3h3v2H4v-5zm14 3v-3h2v5h-5v-2h3z" />
+            </svg>
+            <span class="util-label">전체</span>
+          </button>
+
+          <button class="util-btn compact-util" id="btn-bgm" type="button" title="BGM 음소거 토글 (B)">
+            <span class="util-icon">♪</span>
+            <span class="util-label">음악</span>
+          </button>
+
+          <button class="util-btn compact-util" id="btn-touch-toggle" type="button" title="모바일 터치 조작패드 토글">
+            <svg class="util-svg" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M6 7h12a4 4 0 0 1 4 4v3a4 4 0 0 1-4 4h-1.8l-2-2H9.8l-2 2H6a4 4 0 0 1-4-4v-3a4 4 0 0 1 4-4zm2 3v2H6v2h2v2h2v-2h2v-2h-2v-2H8zm7.5 1a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4zm2.5 2.4a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4z" />
+            </svg>
+            <span class="util-label">패드</span>
+          </button>
+        </div>
+
+        <div class="hud-panel desktop-legend-chip">
+          <div class="legend-keys">
+            <span><span class="keycap">WASD</span> 이동</span>
+            <span><span class="keycap">Space</span> 점프</span>
+            <span><span class="keycap">LMB</span> 공격</span>
+            <span><span class="keycap">RMB</span> 구르기</span>
+          </div>
+          <div class="bgm-status" id="hud-bgm-status">♪ BGM 대기 (클릭/터치 시작)</div>
+        </div>
       </div>
 
       <!-- Center Reticle & Floating Notifications -->
       <div class="reticle" id="hud-reticle"></div>
       <div class="toast-stack" id="toast-stack"></div>
 
-      <!-- Pointer Lock Banner -->
+      <!-- Pointer Lock Banner (Desktop non-touch mode only) -->
       <div class="pointer-lock-banner" id="pointer-lock-banner">
         <div class="pl-title">화면을 클릭해 모험 시작 (시점 고정)</div>
-        <div class="pl-sub">마우스 시점 회전 · 우클릭 구르기 · 평상시 F로 성장/돌파/월드등급 · 화톳불에서 회복/워프</div>
+        <div class="pl-sub">마우스 시점 회전 · 우클릭 구르기 · F 성장/상호작용 · 우측 상단 [패드]로 터치 조작 전환</div>
       </div>
 
-      <!-- Bottom Center: Interaction Prompt & 4-Skill Action Bar -->
+      <!-- Bottom Center: Interaction Prompt & Desktop 4-Skill Action Bar -->
       <div class="bottom-center">
-        <div class="interact-prompt hidden" id="interact-prompt">
+        <button class="interact-prompt hidden" id="interact-prompt" type="button">
           <span class="keycap">F</span>
-          <span id="interact-prompt-text">화톳불 — 스킬 성장 / 돌파 / 월드 등급</span>
-        </div>
+          <span id="interact-prompt-text">화톳불 — 휴식 / 워프</span>
+        </button>
 
         <div class="skill-bar" id="skill-bar">
           <div class="skill-slot" data-hotkey="1" id="slot-key-1">
@@ -156,10 +214,98 @@
         </div>
       </div>
 
+      <!-- Mobile / Touch Layer: Left Virtual Joystick & Right Action Cluster -->
+      <div class="mobile-controls-layer" id="mobile-controls-layer">
+        <!-- Left Analog Virtual Joystick -->
+        <div class="mobile-joystick-zone" id="mobile-joystick-zone" aria-label="이동 조이스틱">
+          <div class="joystick-base" id="joystick-base">
+            <span class="joy-dir joy-n">▲</span>
+            <span class="joy-dir joy-s">▼</span>
+            <span class="joy-dir joy-w">◀</span>
+            <span class="joy-dir joy-e">▶</span>
+            <div class="joystick-knob" id="joystick-knob"></div>
+          </div>
+        </div>
+
+        <!-- Right Floating Interact Button (visible near Bonfire / Chest) -->
+        <button class="mobile-interact-btn hidden" id="btn-interact-float" type="button">
+          <span class="m-interact-icon">✦</span>
+          <span id="btn-interact-float-label">상호작용</span>
+        </button>
+
+        <!-- Right Genshin-style Combat Action Arc -->
+        <div class="mobile-action-cluster" id="mobile-action-cluster">
+          <!-- Primary Attack (Bottom-Right Anchor) -->
+          <button class="m-btn m-btn-attack" id="btn-attack" type="button" aria-label="공격">
+            <svg class="m-btn-svg" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M19.5 4.5l-2.4.6-6.9 6.9-1.7-1.7-1.4 1.4 2.1 2.1-3.7 3.7 1.4 1.4 3.7-3.7 2.1 2.1 1.4-1.4-1.7-1.7 6.9-6.9.6-2.4z" />
+            </svg>
+            <span class="m-btn-label">공격</span>
+          </button>
+
+          <!-- Dodge Roll (Left of Attack) -->
+          <button class="m-btn m-btn-dodge" id="btn-dodge" type="button" aria-label="구르기">
+            <svg class="m-btn-svg-sm" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 4a8 8 0 1 0 7.45 10.9l-1.9-.75A6 6 0 1 1 12 6v3l5-4-5-4v3z" />
+            </svg>
+            <span class="m-btn-label">구르기</span>
+          </button>
+
+          <!-- Jump (Above Attack) -->
+          <button class="m-btn m-btn-jump" id="btn-jump" type="button" aria-label="점프">
+            <svg class="m-btn-svg-sm" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 5l7 7h-4.5v7h-5v-7H5l7-7z" />
+            </svg>
+            <span class="m-btn-label">점프</span>
+          </button>
+
+          <!-- Primary E Skill (Inner Arc) -->
+          <button class="m-btn m-btn-skill m-btn-e" id="m-slot-key-E" type="button" aria-label="주력 스킬 E">
+            <span class="m-skill-tag">E</span>
+            <span class="m-skill-glyph glyph-flash" id="m-slot-key-E-glyph">✦</span>
+            <span class="m-skill-name" id="m-slot-key-E-name">섬광</span>
+            <span class="m-cd-overlay hidden" id="m-slot-key-E-cd">
+              <span class="m-cd-text" id="m-slot-key-E-cd-text">10</span>
+            </span>
+          </button>
+
+          <!-- Secondary Skill 1 (Outer-Left Arc) -->
+          <button class="m-btn m-btn-skill m-btn-s1" id="m-slot-key-1" type="button" aria-label="스킬 1">
+            <span class="m-skill-tag">1</span>
+            <span class="m-skill-glyph glyph-water" id="m-slot-key-1-glyph">◈</span>
+            <span class="m-skill-name" id="m-slot-key-1-name">청수</span>
+            <span class="m-cd-overlay hidden" id="m-slot-key-1-cd">
+              <span class="m-cd-text" id="m-slot-key-1-cd-text">14</span>
+            </span>
+          </button>
+
+          <!-- Secondary Skill 2 (Outer-Top-Left Arc) -->
+          <button class="m-btn m-btn-skill m-btn-s2" id="m-slot-key-2" type="button" aria-label="스킬 2">
+            <span class="m-skill-tag">2</span>
+            <span class="m-skill-glyph glyph-crimson" id="m-slot-key-2-glyph">❖</span>
+            <span class="m-skill-name" id="m-slot-key-2-name">심홍</span>
+            <span class="m-cd-overlay hidden" id="m-slot-key-2-cd">
+              <span class="m-cd-text" id="m-slot-key-2-cd-text">20</span>
+            </span>
+          </button>
+
+          <!-- Ultimate Q (Top Arc) -->
+          <button class="m-btn m-btn-skill m-btn-ult" id="m-slot-key-Q" type="button" aria-label="궁극기 Q">
+            <span class="m-ult-fill" id="m-ult-energy-fill"></span>
+            <span class="m-skill-tag ult-tag">Q</span>
+            <span class="m-skill-glyph glyph-judgment" id="m-slot-key-Q-glyph">⬡</span>
+            <span class="m-ult-text" id="m-ult-energy-text">0%</span>
+            <span class="m-cd-overlay hidden" id="m-slot-key-Q-cd">
+              <span class="m-cd-text" id="m-slot-key-Q-cd-text">3</span>
+            </span>
+          </button>
+        </div>
+      </div>
+
       <!-- Death / Respawn Vignette -->
       <div class="death-overlay hidden" id="death-overlay">
         <div class="death-title">쓰러졌습니다</div>
-        <div class="death-sub">여명의 화톳불에서 다시 일어납니다...</div>
+        <div class="death-sub">가까운 화톳불에서 다시 일어납니다...</div>
       </div>
     </div>
 
@@ -168,10 +314,10 @@
       <div class="stat-card">
         <div class="stat-card-header">
           <div>
-            <div class="stat-eyebrow">모험가 성장 메뉴 · 평상시 [F]키로 언제든 열기</div>
+            <div class="stat-eyebrow">모험가 성장 메뉴 · [F] 또는 상단 [성장] 버튼</div>
             <h2 class="stat-title">스킬 성장 · 돌파 · 월드 등급</h2>
           </div>
-          <button class="close-btn" id="stat-close-btn" type="button">닫기 (ESC / F)</button>
+          <button class="close-btn" id="stat-close-btn" type="button">닫기</button>
         </div>
 
         <div class="stat-summary-bar">
@@ -188,7 +334,7 @@
           <div class="summary-item">
             <span class="summary-label">돌파 / 월드 등급</span>
             <strong id="modal-rank-wl">Rank 0 · WL 0</strong>
-            <span class="summary-sub" id="modal-cap-info">개별 Lv.3 · 총합 4 / 7</span>
+            <span class="summary-sub" id="modal-cap-info">개별 Lv.4 · 총합 4 / 7</span>
           </div>
         </div>
 
@@ -250,7 +396,7 @@
             <div class="stat-eyebrow">대륙 동부 들판 1차 슬라이스 · 1,600 × 1,600 u (10×10 청크)</div>
             <h2 class="stat-title">월드 지도 [M]</h2>
           </div>
-          <button class="close-btn" id="map-close-btn" type="button">닫기 (M / ESC)</button>
+          <button class="close-btn" id="map-close-btn" type="button">닫기</button>
         </div>
 
         <div class="map-layout">
@@ -260,7 +406,7 @@
           <div class="map-sidebar">
             <div class="map-coords" id="map-player-coords">현재 위치: (0, 320)</div>
             <div class="map-legend">
-              <div><span class="dot dot-bonfire"></span> 발견한 화톳불 (클릭해 빠른 이동)</div>
+              <div><span class="dot dot-bonfire"></span> 발견한 화톳불 (클릭/터치로 빠른 이동)</div>
               <div><span class="dot dot-pond"></span> 안개 얕은 연못 (전용 BGM)</div>
               <div><span class="dot dot-camp"></span> 야영지 / 유적 / 전망대</div>
               <div><span class="dot dot-field"></span> 야생 몬스터 군락 (불규칙 배치)</div>

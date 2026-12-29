@@ -439,7 +439,12 @@ export class Player {
     if (input.backward) moveDir.sub(forward);
     if (input.right) moveDir.add(right);
     if (input.left) moveDir.sub(right);
-    if (moveDir.lengthSq() > 0) moveDir.normalize();
+    if (input.analogX || input.analogY) {
+      moveDir.addScaledVector(right, input.analogX || 0);
+      moveDir.addScaledVector(forward, input.analogY || 0);
+    }
+    const moveMag = Math.min(1, moveDir.length());
+    if (moveMag > 0.001) moveDir.divideScalar(moveDir.length());
 
     let dx = this.knockbackVel.x * dt;
     let dz = this.knockbackVel.z * dt;
@@ -521,9 +526,10 @@ export class Player {
         this.isAttacking = false;
       }
     } else {
-      if (moveDir.lengthSq() > 0.001) {
-        dx += moveDir.x * PLAYER_CONFIG.MOVE_SPEED * dt;
-        dz += moveDir.z * PLAYER_CONFIG.MOVE_SPEED * dt;
+      if (moveMag > 0.001) {
+        const speedFactor = 0.45 + 0.55 * moveMag;
+        dx += moveDir.x * PLAYER_CONFIG.MOVE_SPEED * speedFactor * dt;
+        dz += moveDir.z * PLAYER_CONFIG.MOVE_SPEED * speedFactor * dt;
 
         const targetYaw = Math.atan2(moveDir.x, moveDir.z);
         const diff = wrapAngle(targetYaw - this.yaw);

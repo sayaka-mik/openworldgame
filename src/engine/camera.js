@@ -14,14 +14,20 @@ export class AdventureCamera {
     this.yaw = 0;
     this.pitch = 0.22;
     this.distance = 6.8;
-    this.minDistance = 4.6;
-    this.maxDistance = 13.5;
+    this.minDistance = 4.2;
+    this.maxDistance = 15.0;
     this.sensitivity = 0.0023;
+    this.touchSensitivity = 0.0058;
 
     this.isLocked = false;
+    this.touchMode = false;
     this.modalOpen = false;
     this.shakeTrauma = 0;
     this.shakePhase = 0;
+
+    // Multi-touch look & pinch-zoom tracking on canvas
+    this.activePointers = new Map();
+    this.lastPinchDist = null;
 
     this.currentLookAt = new THREE.Vector3();
     this.currentPos = new THREE.Vector3();
@@ -38,6 +44,7 @@ export class AdventureCamera {
 
   _bindEvents() {
     this.domElement.addEventListener('click', () => {
+      if (this.touchMode) return;
       if (!this.modalOpen && !this.isLocked) {
         this.requestLock();
       }
@@ -55,17 +62,88 @@ export class AdventureCamera {
       this.pitch = Math.max(-0.18, Math.min(1.18, this.pitch));
     });
 
+    // Touch / pointer drag camera look & 2-finger pinch zoom directly on game canvas
+    this.domElement.addEventListener('pointerdown', (e) => {
+      if (this.modalOpen) return;
+      if (e.pointerType === 'mouse' && !this.touchMode) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+      this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (this.domElement.setPointerCapture) {
+        try {
+          this.domElement.setPointerCapture(e.pointerId);
+        } catch {
+          // Ignore if synthetic pointer event
+        }
+      }
+      if (this.activePointers.size === 2) {
+        this.lastPinchDist = this._getPinchDistance();
+      } else {
+        this.lastPinchDist = null;
+      }
+    });
+
+    this.domElement.addEventListener('pointermove', (e) => {
+      if (this.modalOpen || !this.activePointers.has(e.pointerId)) return;
+      const prev = this.activePointers.get(e.pointerId);
+      const dx = e.clientX - prev.x;
+      const dy = e.clientY - prev.y;
+      prev.x = e.clientX;
+      prev.y = e.clientY;
+
+      if (this.activePointers.size === 1) {
+        this.yaw -= dx * this.touchSensitivity;
+        this.pitch += dy * this.touchSensitivity * 0.85;
+        this.pitch = Math.max(-0.18, Math.min(1.18, this.pitch));
+      } else if (this.activePointers.size === 2) {
+        const dist = this._getPinchDistance();
+        if (this.lastPinchDist !== null) {
+          const diff = this.lastPinchDist - dist;
+          this.zoomBy(diff * 0.028);
+        }
+        this.lastPinchDist = dist;
+      }
+    });
+
+    const releasePointer = (e) => {
+      if (!this.activePointers.has(e.pointerId)) return;
+      this.activePointers.delete(e.pointerId);
+      if (this.activePointers.size < 2) {
+        this.lastPinchDist = null;
+      }
+    };
+    this.domElement.addEventListener('pointerup', releasePointer);
+    this.domElement.addEventListener('pointercancel', releasePointer);
+
     window.addEventListener(
       'wheel',
       (e) => {
         if (this.modalOpen) return;
-        this.distance = Math.max(
-          this.minDistance,
-          Math.min(this.maxDistance, this.distance + Math.sign(e.deltaY) * 0.75)
-        );
+        this.zoomBy(Math.sign(e.deltaY) * 0.75);
       },
       { passive: true }
     );
+  }
+
+  _getPinchDistance() {
+    const pts = [...this.activePointers.values()];
+    if (pts.length < 2) return 0;
+    return Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+  }
+
+  setTouchMode(enabled) {
+    this.touchMode = Boolean(enabled);
+    if (this.touchMode) {
+      this.unlockPointer();
+    }
+  }
+
+  zoomBy(delta) {
+    this.distance = Math.max(
+      this.minDistance,
+      Math.min(this.maxDistance, this.distance + delta)
+    );
+    return this.distance;
   }
 
   requestLock() {

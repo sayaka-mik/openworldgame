@@ -21,6 +21,7 @@ import { RaiderEnemy } from './gameplay/enemies/raider.js';
 import { ShamanEnemy } from './gameplay/enemies/shaman.js';
 import { BossWardenEnemy } from './gameplay/enemies/bossWarden.js';
 import { HUD } from './ui/hud.js';
+import { MobileControls } from './ui/mobileControls.js';
 import { StatModal } from './ui/statModal.js';
 import { WorldMapModal } from './ui/worldMapModal.js';
 import { DebugOverlay } from './ui/debugOverlay.js';
@@ -199,15 +200,68 @@ class GameApp {
       this.regionManager.setDebugAnchorsVisible(visible);
     });
 
+    // 5. Input, Mobile Touch Controls & Loop State
+    this.input = { forward: false, backward: false, left: false, right: false, analogX: 0, analogY: 0 };
+    this._moveDirTmp = new THREE.Vector3();
+
+    this.mobileControls = new MobileControls(this.input, {
+      onUserGesture: () => this.audio.unlockAndStart(),
+      onTouchModeChange: (enabled) => {
+        this.cameraController.setTouchMode(enabled);
+        this.hud.setPointerLocked(this.cameraController.isLocked, this._isAnyModalOpen(), enabled);
+        this.hud.showToast(enabled ? '모바일 터치 조작패드 켜짐' : '데스크톱 키보드/마우스 모드');
+      },
+      onAttack: () => {
+        if (!this._isAnyModalOpen()) this.player.tryAttack(this.enemies);
+      },
+      onDodge: () => {
+        if (!this._isAnyModalOpen()) this.player.tryDodge(this._getMoveDir());
+      },
+      onJump: () => {
+        if (!this._isAnyModalOpen()) this.player.tryJump();
+      },
+      onCastHotkey: (hk) => {
+        if (this._isAnyModalOpen()) return;
+        const bindings = this.stats.getActiveKeyBindings();
+        this._castSkillByKey(bindings[hk]);
+      },
+      onInteract: () => {
+        if (!this._isAnyModalOpen()) this._handleFKey();
+      },
+      onOpenMap: () => {
+        this.audio.playUiClick();
+        if (this.statModal.isOpen) this.statModal.close();
+        this.worldMapModal.toggle({
+          playerPos: this.player.position,
+          playerYaw: this.player.yaw,
+          discoveredBonfires: this.interactables.discoveredBonfires,
+          fieldMonsterPacks: this.fieldMonsterPacks,
+        });
+      },
+      onOpenGrowth: () => {
+        this.audio.playUiClick();
+        if (this.worldMapModal.isOpen) this.worldMapModal.close();
+        if (this.statModal.isOpen) this.statModal.close();
+        else this.statModal.open();
+      },
+      onZoom: (delta) => {
+        this.cameraController.zoomBy(delta);
+      },
+      onToggleBgm: () => {
+        const muted = this.audio.toggleMute();
+        this.mobileControls.syncBgmMuted(muted);
+        this.hud.showToast(muted ? 'BGM 음소거' : 'BGM 재생 재개');
+      },
+      onToast: (msg, kind) => this.hud.showToast(msg, kind),
+    });
+
+    this.cameraController.setTouchMode(this.mobileControls.touchMode);
     this.cameraController.onLockChange = (locked) => {
       if (locked) this.audio.unlockAndStart();
-      this.hud.setPointerLocked(locked, this._isAnyModalOpen());
+      this.hud.setPointerLocked(locked, this._isAnyModalOpen(), this.mobileControls.touchMode);
     };
-    this.hud.setPointerLocked(false, false);
+    this.hud.setPointerLocked(false, false, this.mobileControls.touchMode);
 
-    // 5. Input & Loop State
-    this.input = { forward: false, backward: false, left: false, right: false };
-    this._moveDirTmp = new THREE.Vector3();
     this.activeBonfire = startBonfire ? { position: new THREE.Vector3(startBonfire.x, 0, startBonfire.z) } : null;
     this.deathRespawnTimer = 0;
     this.lastBgmText = '';
@@ -227,8 +281,15 @@ class GameApp {
 
   _syncModalState() {
     const open = this._isAnyModalOpen();
+    if (open && this.mobileControls) {
+      this.mobileControls.resetTransient();
+    }
     this.cameraController.setModalOpen(open);
-    this.hud.setPointerLocked(this.cameraController.isLocked, open);
+    this.hud.setPointerLocked(
+      this.cameraController.isLocked,
+      open,
+      this.mobileControls ? this.mobileControls.touchMode : false
+    );
   }
 
   _snapFloatingOrigin(wx, wz) {
@@ -397,6 +458,7 @@ class GameApp {
 
       if (e.code === 'KeyB') {
         const muted = this.audio.toggleMute();
+        if (this.mobileControls) this.mobileControls.syncBgmMuted(muted);
         this.hud.showToast(muted ? 'BGM 음소거' : 'BGM 재생 재개');
         return;
       }
@@ -477,6 +539,8 @@ class GameApp {
       this.input.backward = false;
       this.input.left = false;
       this.input.right = false;
+      this.input.analogX = 0;
+      this.input.analogY = 0;
     });
   }
 
@@ -533,6 +597,10 @@ class GameApp {
     if (this.input.backward) dir.sub(fwd);
     if (this.input.right) dir.add(right);
     if (this.input.left) dir.sub(right);
+    if (this.input.analogX || this.input.analogY) {
+      dir.addScaledVector(right, this.input.analogX || 0);
+      dir.addScaledVector(fwd, this.input.analogY || 0);
+    }
     if (dir.lengthSq() > 0) dir.normalize();
     return dir;
   }
@@ -764,6 +832,7 @@ class GameApp {
           this.hud.showToast('화톳불에서 부활했습니다.');
         }
       } else {
+        if (this.mobileControls) this.mobileControls.update(dt);
         this.player.update(dt, this.input, this.enemies, (enemy, killed, src) =>
           this._onEnemyHit(enemy, killed, src)
         );
@@ -816,7 +885,7 @@ class GameApp {
     );
 
     // Throttled HUD & Debug Overlay updates (zero 60 FPS DOM thrashing)
-    this.hud.updatePlayer(this.player, this.stats, this.skillSystem, dt);
+    this.hud.updatePlayer(this.player, this.stats, this.skillSystem, dt, this.mobileControls);
     this.hud.updateZone(zoneInfo, dt);
     this.hud.updateCompass(
       this.cameraController.getForwardXZ(),
@@ -826,9 +895,10 @@ class GameApp {
     );
 
     const nearest = this.interactables.getNearestInteractable(this.player.position);
-    this.hud.updateInteractPrompt(
-      this._isAnyModalOpen() || this.player.dead ? null : this.interactables.getPromptText(nearest)
-    );
+    const promptText =
+      this._isAnyModalOpen() || this.player.dead ? null : this.interactables.getPromptText(nearest);
+    this.hud.updateInteractPrompt(promptText);
+    if (this.mobileControls) this.mobileControls.syncInteractPrompt(promptText);
 
     this.hud.updateBossBar(activeBoss || null);
 

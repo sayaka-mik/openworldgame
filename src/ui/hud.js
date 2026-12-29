@@ -78,9 +78,9 @@ export class HUD {
     ];
   }
 
-  setPointerLocked(locked, modalOpen) {
-    this.reticle.classList.toggle('active', locked && !modalOpen);
-    this.pointerLockBanner.classList.toggle('hidden', locked || modalOpen);
+  setPointerLocked(locked, modalOpen, touchMode = false) {
+    this.reticle.classList.toggle('active', !touchMode && locked && !modalOpen);
+    this.pointerLockBanner.classList.toggle('hidden', touchMode || locked || modalOpen);
   }
 
   setDeathVisible(visible) {
@@ -121,7 +121,7 @@ export class HUD {
     }
   }
 
-  updatePlayer(player, stats, skillSystem, dt = 0.016) {
+  updatePlayer(player, stats, skillSystem, dt = 0.016, mobileControls = null) {
     // Throttle DOM mutations to ~15 Hz to eliminate 60 FPS layout/GC thrashing
     this.uiTickTimer += dt;
     if (this.uiTickTimer < 0.065) return;
@@ -216,6 +216,10 @@ export class HUD {
     const ultReady = skillSystem.energy >= SKILL_ENERGY_CONFIG.MAX_ENERGY && skillSystem.cooldowns.judgment <= 0;
     this.ultEnergyText.textContent = ultReady ? 'READY!' : `${energy} / 100`;
     this.hotkeySlots.Q.root.classList.toggle('ult-ready', ultReady);
+
+    if (mobileControls) {
+      mobileControls.syncSkills(stats, skillSystem);
+    }
   }
 
   updateCompass(cameraForwardXZ, playerPos, poiMarkers, dt = 0.016) {
