@@ -27,7 +27,9 @@ html,
 body,
 #game-root {
   width: 100%;
+  width: 100vw;
   height: 100%;
+  height: 100dvh;
   overflow: hidden;
   overscroll-behavior: none;
   touch-action: none;
@@ -929,45 +931,66 @@ body.touch-mode .desktop-legend-chip {
   display: none;
 }
 
-/* 2D World Map Modal */
+/* 2D World Map Modal (Height-locked 90dvh, square 1:1 map, 2-column preserved in landscape!) */
 .map-card {
   width: min(920px, 95vw);
-  max-height: 92vh;
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
-  touch-action: pan-y;
+  height: auto;
+  max-height: 90dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   background: var(--bg-panel-solid);
   border: 1px solid rgba(180, 206, 222, 0.32);
   border-radius: 14px;
-  padding: 18px 20px;
+  padding: clamp(10px, 1.8dvh, 18px) clamp(12px, 2vw, 20px);
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.58);
 }
 
+.map-card .stat-card-header {
+  flex-shrink: 0;
+  margin-bottom: clamp(8px, 1.4dvh, 14px);
+}
+
 .map-layout {
+  flex: 1;
+  min-height: 0;
   display: grid;
-  grid-template-columns: minmax(280px, 560px) 1fr;
-  gap: 16px;
-  align-items: start;
+  grid-template-columns: auto minmax(230px, 1fr);
+  gap: clamp(10px, 1.8vw, 16px);
+  align-items: stretch;
 }
 
 .map-canvas-wrap {
+  height: min(calc(90dvh - 96px), 540px);
+  aspect-ratio: 1 / 1;
+  width: auto;
+  max-width: 100%;
+  justify-self: center;
+  align-self: center;
   border-radius: 10px;
   overflow: hidden;
   border: 1px solid rgba(206, 222, 232, 0.28);
   background: #22303a;
+  flex-shrink: 0;
 }
 
 #world-map-canvas {
   display: block;
   width: 100%;
-  height: auto;
+  height: 100%;
   cursor: pointer;
 }
 
 .map-sidebar {
+  min-height: 0;
+  max-height: min(calc(90dvh - 96px), 540px);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
+  padding-right: 4px;
 }
 
 .map-coords {
@@ -1690,19 +1713,23 @@ body.touch-mode .mobile-controls-layer {
   justify-content: center;
   align-items: center;
   z-index: 30;
-  padding: 16px;
+  padding:
+    calc(10px + env(safe-area-inset-top, 0px))
+    calc(12px + env(safe-area-inset-right, 0px))
+    calc(10px + env(safe-area-inset-bottom, 0px))
+    calc(12px + env(safe-area-inset-left, 0px));
 }
 
 .stat-card {
   width: min(940px, 95vw);
-  max-height: 92vh;
+  max-height: 90dvh;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   touch-action: pan-y;
   background: var(--bg-panel-solid);
   border: 1px solid rgba(180, 206, 222, 0.3);
   border-radius: 14px;
-  padding: 20px 22px;
+  padding: clamp(12px, 2dvh, 20px) clamp(14px, 2vw, 22px);
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
 }
 
@@ -2233,18 +2260,9 @@ body.touch-mode .mobile-controls-layer {
     font-size: 12px;
   }
 
-  .modal-columns,
-  .map-layout {
-    grid-template-columns: 1fr;
-  }
-
-  .stat-summary-bar {
-    grid-template-columns: 1fr;
-  }
-
   .stat-card,
   .map-card {
-    padding: 14px;
+    padding: 12px 14px;
   }
 
   .debug-overlay {
@@ -2256,6 +2274,131 @@ body.touch-mode .mobile-controls-layer {
 
   #debug-content {
     font-size: 9.5px;
+  }
+}
+
+/* Mobile Landscape (e.g. 844x390): ALWAYS keep 2-column World Map & non-overlapping compact HUD! */
+@media (orientation: landscape) and (max-height: 520px) {
+  .player-status {
+    width: clamp(188px, 24vw, 222px);
+    padding: 6px 9px;
+  }
+
+  .quest-tracker-chip {
+    top: calc(106px + env(safe-area-inset-top, 0px));
+    max-width: clamp(188px, 25vw, 232px);
+    padding: 4px 8px;
+  }
+
+  .mobile-joystick-zone {
+    width: clamp(136px, 34dvh, 166px);
+    height: clamp(136px, 34dvh, 166px);
+  }
+
+  .joystick-base {
+    width: clamp(92px, 24dvh, 108px);
+    height: clamp(92px, 24dvh, 108px);
+  }
+
+  .mobile-action-cluster {
+    transform-origin: bottom right;
+    transform: scale(clamp(0.84, calc(100dvh / 430px), 1));
+  }
+
+  .mobile-interact-btn {
+    bottom: calc(clamp(182px, 47dvh, 222px) + env(safe-area-inset-bottom, 0px));
+    padding: 6px 12px;
+    font-size: 11.5px;
+  }
+
+  .map-card {
+    max-height: 90dvh;
+    padding: 9px 12px;
+  }
+
+  .map-card .stat-card-header {
+    margin-bottom: 6px;
+  }
+
+  .map-card .stat-eyebrow {
+    font-size: 10px;
+    margin-bottom: 1px;
+  }
+
+  .map-card .stat-title {
+    font-size: 15px;
+  }
+
+  .map-layout {
+    grid-template-columns: auto minmax(220px, 1fr);
+    gap: 12px;
+  }
+
+  .map-canvas-wrap {
+    height: calc(90dvh - 64px);
+    max-height: calc(90dvh - 64px);
+    aspect-ratio: 1 / 1;
+    width: auto;
+  }
+
+  .map-sidebar {
+    max-height: calc(90dvh - 64px);
+    gap: 7px;
+  }
+
+  .map-coords,
+  .map-legend,
+  .map-quest-box {
+    font-size: 10.5px;
+    padding: 6px 8px;
+  }
+
+  .map-travel-btn {
+    padding: 6px 9px;
+    font-size: 11px;
+  }
+
+  .stat-card {
+    max-height: 90dvh;
+    padding: 10px 14px;
+  }
+
+  .stat-summary-bar {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 7px;
+    margin-bottom: 10px;
+  }
+
+  .modal-columns {
+    grid-template-columns: 1.25fr 1fr;
+    gap: 12px;
+  }
+}
+
+/* Portrait phone layout: stack map cleanly & keep top HUD non-overlapping */
+@media (orientation: portrait) and (max-width: 720px) {
+  .modal-columns {
+    grid-template-columns: 1fr;
+  }
+
+  .stat-summary-bar {
+    grid-template-columns: 1fr;
+  }
+
+  .map-layout {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .map-canvas-wrap {
+    height: min(44dvh, 84vw);
+    aspect-ratio: 1 / 1;
+    width: auto;
+  }
+
+  .map-sidebar {
+    max-height: none;
   }
 }
 

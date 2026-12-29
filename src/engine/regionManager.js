@@ -270,8 +270,11 @@ export class RegionManager {
     entry.group.traverse((obj) => {
       if (obj.geometry && !obj.isInstancedMesh) obj.geometry.dispose();
       if (obj.material) {
-        if (Array.isArray(obj.material)) obj.material.forEach((m) => m.dispose());
-        else obj.material.dispose();
+        const disposeIfOwned = (m) => {
+          if (m && !m.userData?.shared) m.dispose();
+        };
+        if (Array.isArray(obj.material)) obj.material.forEach(disposeIfOwned);
+        else disposeIfOwned(obj.material);
       }
     });
 

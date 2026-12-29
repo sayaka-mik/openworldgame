@@ -8,6 +8,7 @@ import { VFXManager } from './engine/vfx.js';
 import { SaveSystem } from './engine/saveSystem.js';
 import { AudioManager } from './engine/audio.js';
 import { RegionManager } from './engine/regionManager.js';
+import { getProceduralTextures } from './engine/proceduralTextures.js';
 import { PropFactory } from './world/propFactory.js';
 import { ACTIVE_WORLD_MACRO } from './world/worldRegistry.js';
 import { generateFieldMonsterPacks } from './world/monsterPcg.js';
@@ -51,15 +52,21 @@ class GameApp {
     const saved = this.saveSystem.load();
     this.macro = ACTIVE_WORLD_MACRO;
 
-    // 1. Renderer, Scene, Azure Sky Dome & Floating Origin Root
+    // 1. Renderer, Scene, Atmospheric GLSL Sky Dome & Floating Origin Root
     const palette = getPalette(this.macro.palette);
     this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
+    if ('outputColorSpace' in this.renderer && THREE.SRGBColorSpace) {
+      this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    }
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.06;
+    this.renderer.toneMappingExposure = 1.1;
+
+    // Pre-generate shared lightweight procedural CanvasTextures + bumpMaps ONCE
+    this.textures = getProceduralTextures();
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(palette.sky);
@@ -426,33 +433,48 @@ class GameApp {
   }
 
   _createSkyDome(palette) {
+    // 1-Draw-Call GLSL 3-Layer Atmospheric Gradient + Warm Solar Horizon Scatter Halo
     const radius = 605;
-    const geom = new THREE.SphereGeometry(radius, 20, 14);
-    const pos = geom.attributes.position;
-    const colors = new Float32Array(pos.count * 3);
-    const cZenith = new THREE.Color(palette.skyZenith ?? 0x266ecc);
-    const cMid = new THREE.Color(palette.skyMid ?? 0x58a0e8);
-    const cHorizon = new THREE.Color(palette.skyHorizon ?? 0x9cd0f5);
-    const tmp = new THREE.Color();
+    const geom = new THREE.SphereGeometry(radius, 24, 16);
+    const sunDir = new THREE.Vector3(60, 95, 48).normalize();
 
-    for (let i = 0; i < pos.count; i++) {
-      const ny = Math.max(0, Math.min(1, pos.getY(i) / radius));
-      if (ny < 0.14) {
-        tmp.copy(cHorizon).lerp(cMid, ny / 0.14);
-      } else {
-        tmp.copy(cMid).lerp(cZenith, Math.min(1, (ny - 0.14) / 0.42));
-      }
-      colors[i * 3] = tmp.r;
-      colors[i * 3 + 1] = tmp.g;
-      colors[i * 3 + 2] = tmp.b;
-    }
-    geom.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-
-    const mat = new THREE.MeshBasicMaterial({
-      vertexColors: true,
+    const mat = new THREE.ShaderMaterial({
       side: THREE.BackSide,
       fog: false,
       depthWrite: false,
+      uniforms: {
+        uZenith: { value: new THREE.Color(palette.skyZenith ?? 0x1e60bf) },
+        uMid: { value: new THREE.Color(palette.skyMid ?? 0x569ee8) },
+        uHorizon: { value: new THREE.Color(palette.fogColor ?? 0xadd5f2) },
+        uSunGlow: { value: new THREE.Color(palette.sunGlowColor ?? 0xfff0cc) },
+        uSunDir: { value: sunDir },
+      },
+      vertexShader: `
+        varying vec3 vDir;
+        void main() {
+          vDir = normalize(position);
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uZenith;
+        uniform vec3 uMid;
+        uniform vec3 uHorizon;
+        uniform vec3 uSunGlow;
+        uniform vec3 uSunDir;
+        varying vec3 vDir;
+        void main() {
+          vec3 d = normalize(vDir);
+          float h = clamp(d.y, 0.0, 1.0);
+          vec3 sky = mix(uHorizon, uMid, smoothstep(0.0, 0.22, h));
+          sky = mix(sky, uZenith, smoothstep(0.18, 0.72, h));
+          float sunDot = max(dot(d, uSunDir), 0.0);
+          float halo = pow(sunDot, 7.0) * 0.26 + pow(sunDot, 96.0) * 0.55;
+          float horizonBand = (1.0 - smoothstep(0.0, 0.28, h)) * pow(sunDot, 2.5) * 0.22;
+          sky += uSunGlow * (halo + horizonBand);
+          gl_FragColor = vec4(sky, 1.0);
+        }
+      `,
     });
     const dome = new THREE.Mesh(geom, mat);
     dome.renderOrder = -20;
@@ -466,7 +488,7 @@ class GameApp {
     const hemi = new THREE.HemisphereLight(palette.hemiSky, palette.hemiGround, palette.hemiIntensity);
     this.scene.add(hemi);
 
-    // Shadow frustum tightly bound to +/-75u around player (70~90u spec)
+    // Warm afternoon sun directional light with soft PCF shadow frustum (+/-75u)
     this.sunLight = new THREE.DirectionalLight(palette.sunColor, palette.sunIntensity);
     this.sunLight.position.set(60, 95, 48);
     this.sunLight.castShadow = true;
@@ -478,7 +500,8 @@ class GameApp {
     this.sunLight.shadow.camera.right = d;
     this.sunLight.shadow.camera.top = d;
     this.sunLight.shadow.camera.bottom = -d;
-    this.sunLight.shadow.bias = -0.0007;
+    this.sunLight.shadow.bias = -0.0005;
+    this.sunLight.shadow.normalBias = 0.035;
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
   }
@@ -1071,8 +1094,9 @@ class GameApp {
     this.regionManager.updateStreaming(this.player.position.x, this.player.position.z);
     this.regionManager.updateVistaProxies(this.player.position.x, this.player.position.z);
 
-    // Update VFX, props, interactables, NPCs & spatial BGM crossfade
+    // Update VFX, props, interactables, NPCs, subtle water shimmer & spatial BGM crossfade
     this.vfx.update(dt);
+    if (this.textures) this.textures.updateWaterScroll(dt);
     this.interactables.update(this.elapsedTime, dt);
     if (this.npcManager) this.npcManager.update(this.elapsedTime, dt, this.player.position);
     this.regionManager.updateAnimatedProps(this.elapsedTime, dt);

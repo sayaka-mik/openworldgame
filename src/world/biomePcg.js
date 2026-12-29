@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { WORLD_CONFIG } from '../config/constants.js';
 import { getPalette } from '../config/palettes.js';
 import { hash2D, valueNoise2D } from '../engine/terrain.js';
+import { getProceduralTextures } from '../engine/proceduralTextures.js';
 
 /**
  * Layer 3 — Clumping Forest & 3~8u Boulder Outcrop PCG (InstancedMesh).
@@ -199,21 +200,34 @@ export class BiomePCG {
     const dummy = new THREE.Object3D();
 
     if (trees.length > 0) {
-      const trunkMat = new THREE.MeshStandardMaterial({
-        color: palette.woodDark,
-        flatShading: true,
-        roughness: 0.9,
-      });
-      const leafDarkMat = new THREE.MeshStandardMaterial({
-        color: palette.foliageDark,
-        flatShading: true,
-        roughness: 0.88,
-      });
-      const leafMidMat = new THREE.MeshStandardMaterial({
-        color: palette.foliageMid,
-        flatShading: true,
-        roughness: 0.88,
-      });
+      if (!this._sharedTreeMats) {
+        const tex = getProceduralTextures();
+        const trunkMat = new THREE.MeshStandardMaterial({
+          color: palette.woodDark,
+          flatShading: true,
+          map: tex.wood.map,
+          bumpMap: tex.wood.bumpMap,
+          bumpScale: 0.1,
+          roughness: 0.9,
+        });
+        const leafDarkMat = new THREE.MeshStandardMaterial({
+          color: palette.foliageDark,
+          flatShading: true,
+          map: tex.terrain.map,
+          roughness: 0.86,
+        });
+        const leafMidMat = new THREE.MeshStandardMaterial({
+          color: palette.foliageMid,
+          flatShading: true,
+          map: tex.terrain.map,
+          roughness: 0.86,
+        });
+        trunkMat.userData = { shared: true };
+        leafDarkMat.userData = { shared: true };
+        leafMidMat.userData = { shared: true };
+        this._sharedTreeMats = { trunkMat, leafDarkMat, leafMidMat };
+      }
+      const { trunkMat, leafDarkMat, leafMidMat } = this._sharedTreeMats;
 
       const trunkInst = new THREE.InstancedMesh(this.trunkGeom, trunkMat, trees.length);
       const leaf1Inst = new THREE.InstancedMesh(this.foliageLowerGeom, leafDarkMat, trees.length);
@@ -243,11 +257,19 @@ export class BiomePCG {
     }
 
     if (boulders.length > 0) {
-      const rockMat = new THREE.MeshStandardMaterial({
-        color: palette.cliffBrown ?? palette.stoneMid,
-        flatShading: true,
-        roughness: 0.94,
-      });
+      if (!this._sharedRockMat) {
+        const tex = getProceduralTextures();
+        this._sharedRockMat = new THREE.MeshStandardMaterial({
+          color: palette.cliffBrown ?? palette.stoneMid,
+          flatShading: true,
+          map: tex.stone.map,
+          bumpMap: tex.stone.bumpMap,
+          bumpScale: 0.18,
+          roughness: 0.92,
+        });
+        this._sharedRockMat.userData = { shared: true };
+      }
+      const rockMat = this._sharedRockMat;
       const boulderInst = new THREE.InstancedMesh(this.boulderGeom, rockMat, boulders.length);
       boulderInst.castShadow = false; // Dynamically enabled by RegionManager only for near 3x3 chunks!
       boulderInst.receiveShadow = true;

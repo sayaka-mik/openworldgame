@@ -6,18 +6,20 @@ export const PALETTES = {
   dawnMeadow: {
     name: 'Dawn Meadow',
     sky: 0x5ca4eb,
-    skyZenith: 0x266ecc,
-    skyMid: 0x58a0e8,
-    skyHorizon: 0x9cd0f5,
-    fogColor: 0xa2d1f4,
-    fogDensity: 0.0029, // Synced with camera.far=650 & 5x5 chunk streaming (~380-420u fade)
-    ambientLight: 0xdceafb,
-    ambientIntensity: 0.72,
-    hemiSky: 0x94ccf8,
-    hemiGround: 0x576752,
-    hemiIntensity: 0.65,
-    sunColor: 0xfff5e4,
-    sunIntensity: 1.38,
+    skyZenith: 0x1e60bf,
+    skyMid: 0x569ee8,
+    skyHorizon: 0xb4daf6,
+    sunGlowColor: 0xfff0cc,
+    fogColor: 0xadd5f2,
+    fogDensity: 0.00285, // Synced with camera.far=650 & 5x5 chunk streaming (~380-420u fade)
+    // High-contrast warm sun vs cool sky/deep earth shadow fill (ACESFilmic tuned)
+    ambientLight: 0xd4e6fa,
+    ambientIntensity: 0.28,
+    hemiSky: 0x8cc9fb,
+    hemiGround: 0x324034,
+    hemiIntensity: 0.74,
+    sunColor: 0xffe8c6,
+    sunIntensity: 1.92,
     // Terrain vertex colors
     grassLow: 0x5a6f52,
     grassMid: 0x6f8461,

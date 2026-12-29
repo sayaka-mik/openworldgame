@@ -1,12 +1,56 @@
 import * as THREE from 'three';
 import { getPalette } from '../config/palettes.js';
+import { getProceduralTextures } from '../engine/proceduralTextures.js';
 
+const _sharedFlatMatCache = new Map();
+
+/**
+ * Shared Flat-Shaded Material Factory with lightweight procedural CanvasTexture grain
+ * (stone / wood auto-applied by palette hue/surface, cached so chunks share Material instances!).
+ */
 function flatMat(color, extra = {}) {
+  const hasExtra = Object.keys(extra).length > 0;
+  const tex = getProceduralTextures();
+  const isWood =
+    color === 0x5d4c3e ||
+    color === 0x7a644e ||
+    color === 0x6f533b ||
+    color === 0x7c5547 ||
+    color === 0x5a4636 ||
+    color === 0xb8a484;
+  const isStone =
+    color === 0x9ca3a8 ||
+    color === 0x777e84 ||
+    color === 0x565c62 ||
+    color === 0x8d959c ||
+    color === 0x7a6f62;
+
+  const surfaceKey = isWood ? 'wood' : isStone ? 'stone' : 'plain';
+  if (!hasExtra) {
+    const cacheKey = `${color}:${surfaceKey}`;
+    if (_sharedFlatMatCache.has(cacheKey)) {
+      return _sharedFlatMatCache.get(cacheKey);
+    }
+    const mat = new THREE.MeshStandardMaterial({
+      color,
+      flatShading: true,
+      roughness: 0.88,
+      metalness: 0.04,
+      ...(isWood ? { map: tex.wood.map, bumpMap: tex.wood.bumpMap, bumpScale: 0.1 } : {}),
+      ...(isStone ? { map: tex.stone.map, bumpMap: tex.stone.bumpMap, bumpScale: 0.14 } : {}),
+    });
+    mat.userData = { shared: true };
+    _sharedFlatMatCache.set(cacheKey, mat);
+    return mat;
+  }
+
   return new THREE.MeshStandardMaterial({
     color,
     flatShading: true,
     roughness: 0.88,
     metalness: 0.04,
+    ...(isWood ? { map: tex.wood.map, bumpMap: tex.wood.bumpMap, bumpScale: 0.1 } : {}),
+    ...(isStone ? { map: tex.stone.map, bumpMap: tex.stone.bumpMap, bumpScale: 0.14 } : {}),
     ...extra,
   });
 }
@@ -18,6 +62,7 @@ function flatMat(color, extra = {}) {
 function mergeGeometries(parts) {
   const positions = [];
   const normals = [];
+  const uvs = [];
   const tmpPos = new THREE.Vector3();
   const tmpNorm = new THREE.Vector3();
   const normalMat = new THREE.Matrix3();
@@ -27,6 +72,7 @@ function mergeGeometries(parts) {
     const nonIdx = geom.index ? geom.toNonIndexed() : geom;
     const posAttr = nonIdx.attributes.position;
     const normAttr = nonIdx.attributes.normal;
+    const uvAttr = nonIdx.attributes.uv;
     normalMat.getNormalMatrix(matrix);
 
     for (let i = 0; i < posAttr.count; i++) {
@@ -35,6 +81,11 @@ function mergeGeometries(parts) {
       if (normAttr) {
         tmpNorm.fromBufferAttribute(normAttr, i).applyMatrix3(normalMat).normalize();
         normals.push(tmpNorm.x, tmpNorm.y, tmpNorm.z);
+      }
+      if (uvAttr) {
+        uvs.push(uvAttr.getX(i), uvAttr.getY(i));
+      } else {
+        uvs.push(tmpPos.x * 0.25, tmpPos.y * 0.25);
       }
     }
     if (nonIdx !== geom) nonIdx.dispose();
@@ -48,6 +99,7 @@ function mergeGeometries(parts) {
   } else {
     merged.computeVertexNormals();
   }
+  merged.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   return merged;
 }
 

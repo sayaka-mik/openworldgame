@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { WORLD_CONFIG } from '../config/constants.js';
 import { getPalette } from '../config/palettes.js';
+import { getProceduralTextures } from './proceduralTextures.js';
 
 function clamp(v, min, max) {
   return v < min ? min : v > max ? max : v;
@@ -660,15 +661,35 @@ export class TerrainEngine {
 
     geom.setAttribute('color', new THREE.BufferAttribute(colors, 3));
 
-    const terrainMesh = new THREE.Mesh(
-      geom,
-      new THREE.MeshStandardMaterial({
+    // Shared Terrain & Water Materials with lightweight procedural CanvasTexture + bumpMap
+    if (!this._sharedTerrainMat) {
+      const tex = getProceduralTextures();
+      this._sharedTerrainMat = new THREE.MeshStandardMaterial({
         vertexColors: true,
         flatShading: true,
-        roughness: 0.94,
+        map: tex.terrain.map,
+        bumpMap: tex.terrain.bumpMap,
+        bumpScale: 0.16,
+        roughness: 0.92,
         metalness: 0.02,
-      })
-    );
+      });
+      this._sharedTerrainMat.userData = { shared: true };
+
+      this._sharedWaterMat = new THREE.MeshStandardMaterial({
+        color: palette.water,
+        flatShading: true,
+        map: tex.water.map,
+        bumpMap: tex.water.bumpMap,
+        bumpScale: 0.12,
+        roughness: 0.2,
+        metalness: 0.18,
+        transparent: true,
+        opacity: 0.85,
+      });
+      this._sharedWaterMat.userData = { shared: true };
+    }
+
+    const terrainMesh = new THREE.Mesh(geom, this._sharedTerrainMat);
     terrainMesh.position.set(centerX, 0, centerZ);
     terrainMesh.receiveShadow = true;
 
@@ -678,15 +699,7 @@ export class TerrainEngine {
     if (chunkHasWater) {
       const waterGeom = new THREE.PlaneGeometry(size, size, 1, 1);
       waterGeom.rotateX(-Math.PI / 2);
-      const waterMat = new THREE.MeshStandardMaterial({
-        color: palette.water,
-        flatShading: true,
-        roughness: 0.25,
-        metalness: 0.12,
-        transparent: true,
-        opacity: 0.84,
-      });
-      const waterMesh = new THREE.Mesh(waterGeom, waterMat);
+      const waterMesh = new THREE.Mesh(waterGeom, this._sharedWaterMat);
       waterMesh.position.set(centerX, chunkWaterY, centerZ);
       waterMesh.receiveShadow = true;
       group.add(waterMesh);

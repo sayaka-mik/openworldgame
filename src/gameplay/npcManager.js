@@ -336,7 +336,7 @@ export class NpcManager {
       if (doSleepCheck && playerPos) {
         const dx = playerPos.x - npc.position.x;
         const dz = playerPos.z - npc.position.z;
-        npc.group.visible = dx * dx + dz * dz <= 115 * 115;
+        npc.group.visible = dx * dx + dz * dz <= 95 * 95;
       }
       if (!npc.group.visible) continue;
 
