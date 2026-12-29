@@ -1,3 +1,5 @@
+import { ECOSYSTEM_META } from '../world/monsterPcg.js';
+
 /**
  * M-key 2D Macro World Map & Discovered Bonfire Fast Travel UI.
  * Pre-renders the 1,600 x 1,600 u Eastern Plains elevation, rivers, pond & roads
@@ -191,16 +193,17 @@ export class WorldMapModal {
 
     const discovered = state.discoveredBonfires;
 
-    // Draw subtle markers for irregular-spacing roaming field monster packs
+    // Draw ecosystem-colored markers for ecological field monster clusters (+ gold ring if reward chest!)
     if (state.fieldMonsterPacks) {
       for (const pack of state.fieldMonsterPacks) {
         const [fx, fy] = this.worldToCanvas(pack.centerX, pack.centerZ);
+        const ecoColor = ECOSYSTEM_META[pack.ecosystem]?.mapColor || 'rgba(235, 128, 108, 0.78)';
         ctx.beginPath();
-        ctx.arc(fx, fy, 3.2, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(235, 128, 108, 0.72)';
+        ctx.arc(fx, fy, pack.rewardChest ? 4.4 : 3.4, 0, Math.PI * 2);
+        ctx.fillStyle = ecoColor;
         ctx.fill();
-        ctx.lineWidth = 1;
-        ctx.strokeStyle = 'rgba(20, 24, 30, 0.7)';
+        ctx.lineWidth = pack.rewardChest ? 1.8 : 1;
+        ctx.strokeStyle = pack.rewardChest ? '#ffe07d' : 'rgba(20, 24, 30, 0.75)';
         ctx.stroke();
       }
     }

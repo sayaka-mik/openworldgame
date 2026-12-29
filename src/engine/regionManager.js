@@ -224,6 +224,14 @@ export class RegionManager {
       }
     }
 
+    // 4b. Field Monster Cluster visual anchors (campfires, ruins columns, wild rock/log dens)
+    const fieldPacks = this.fieldPacksByChunk.get(key) || [];
+    for (const pack of fieldPacks) {
+      const anchor = this.propFactory.buildClusterAnchor(pack, this.terrain, this.macro.palette);
+      if (anchor.mesh) group.add(anchor.mesh);
+      if (anchor.colliders) colliders.push(...anchor.colliders);
+    }
+
     // 5. Optional debug chunk border frame (toggled via F3)
     const debugGroup = this._buildChunkDebugFrame(cx, cz);
     debugGroup.visible = this.debugAnchorsVisible;
@@ -242,7 +250,6 @@ export class RegionManager {
     });
 
     if (this.callbacks.onChunkLoaded) {
-      const fieldPacks = this.fieldPacksByChunk.get(key) || [];
       this.callbacks.onChunkLoaded(key, chunkPois, this.macro.palette, fieldPacks);
     }
   }

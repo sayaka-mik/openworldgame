@@ -400,6 +400,7 @@ class GameApp {
 
   _onChunkLoaded(chunkKey, pois, paletteKey, fieldPacks = []) {
     this.interactables.spawnForChunkPois(chunkKey, pois, paletteKey);
+    this.interactables.spawnForFieldPacks(chunkKey, fieldPacks, paletteKey);
 
     const spawned = [];
     const deps = {
@@ -729,7 +730,7 @@ class GameApp {
     if (nearest.type === 'chest') {
       const res = this.interactables.openChest(nearest);
       if (res.locked) {
-        this.hud.showToast('절벽의 수호자를 먼저 처치해야 열립니다!', 'warn');
+        this.hud.showToast(res.reason || '주변 몬스터를 먼저 처치해야 열립니다!', 'warn');
         return;
       }
       if (res.ok) {
@@ -777,6 +778,7 @@ class GameApp {
     this.skillSystem.energy = 0;
     this.interactables.openedChests.clear();
     this.interactables.defeatedBosses.clear();
+    this.interactables.clearedEncounters.clear();
     this.interactables.discoveredBonfires.clear();
     for (const poi of this.macro.pois || []) {
       if (poi.bonfire?.discoveredByDefault) {
@@ -864,6 +866,17 @@ class GameApp {
       this.hud.showZoneBanner('승리', `${enemy.name} 토벌`);
     } else {
       this.hud.showToast(`Lv.${enemy.level} ${enemy.name} 처치 +${enemy.xpReward} XP${dropStr}`, 'xp');
+      if (enemy.encounterId) {
+        const anyLeft = this.enemies.some((e) => !e.dead && e.encounterId === enemy.encounterId);
+        if (!anyLeft) {
+          const unlocked = this.interactables.markEncounterCleared(enemy.encounterId);
+          if (unlocked) {
+            this.audio.playLevelUp();
+            this.vfx.spawnHealBurst(unlocked.position, 0xf2d179, 0xfff6cc, 16);
+            this.hud.showToast(`군락 토벌 완료! [${unlocked.name}] 잠금 해제!`, 'xp');
+          }
+        }
+      }
     }
 
     if (lvRes.levelsGained > 0) {

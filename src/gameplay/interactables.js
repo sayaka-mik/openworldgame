@@ -22,6 +22,7 @@ export class InteractableManager {
     this.items = new Map(); // id -> interactable entry
     this.openedChests = new Set();
     this.defeatedBosses = new Set();
+    this.clearedEncounters = new Set();
     this.discoveredBonfires = new Set();
   }
 
@@ -31,6 +32,9 @@ export class InteractableManager {
     }
     if (saved?.defeatedBosses) {
       this.defeatedBosses = new Set(saved.defeatedBosses);
+    }
+    if (saved?.clearedEncounters) {
+      this.clearedEncounters = new Set(saved.clearedEncounters);
     }
     this.discoveredBonfires = new Set(saved?.discoveredBonfires || []);
     for (const id of defaultBonfires) {
@@ -42,6 +46,7 @@ export class InteractableManager {
     return {
       openedChests: [...this.openedChests],
       defeatedBosses: [...this.defeatedBosses],
+      clearedEncounters: [...this.clearedEncounters],
       discoveredBonfires: [...this.discoveredBonfires],
     };
   }
@@ -54,6 +59,41 @@ export class InteractableManager {
 
   markBossDefeated(encounterId) {
     this.defeatedBosses.add(encounterId);
+    this.markEncounterCleared(encounterId);
+  }
+
+  markEncounterCleared(encounterId) {
+    if (!encounterId) return null;
+    const wasCleared = this.clearedEncounters.has(encounterId);
+    this.clearedEncounters.add(encounterId);
+    let unlockedChest = null;
+    for (const item of this.items.values()) {
+      if (item.type === 'chest' && item.requiresEncounterClear === encounterId) {
+        if (item.syncLockVisual) item.syncLockVisual();
+        if (!wasCleared && !item.opened) unlockedChest = item;
+      }
+    }
+    return unlockedChest;
+  }
+
+  isChestLocked(item) {
+    if (!item || item.type !== 'chest') return false;
+    if (item.requiresBossDefeat && !this.defeatedBosses.has(item.requiresBossDefeat)) return true;
+    if (item.requiresEncounterClear && !this.clearedEncounters.has(item.requiresEncounterClear)) return true;
+    return false;
+  }
+
+  spawnForFieldPacks(chunkKey, fieldPacks, paletteKey = 'dawnMeadow') {
+    const palette = getPalette(paletteKey);
+    for (const pack of fieldPacks || []) {
+      const ch = pack.rewardChest;
+      if (!ch || this.items.has(ch.id)) continue;
+      const y = this.terrain.getGroundHeight(ch.x, ch.z);
+      this.items.set(
+        ch.id,
+        this._createChest({ ...ch, type: 'chest' }, y, palette, chunkKey)
+      );
+    }
   }
 
   spawnForChunkPois(chunkKey, pois, paletteKey = 'dawnMeadow') {
@@ -201,18 +241,21 @@ export class InteractableManager {
     lidPivot.rotation.x = isOpened ? -1.15 : 0;
     g.add(lidPivot);
 
-    // Subtle floating gold glint when unopened
-    const beacon = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.18, 0),
-      new THREE.MeshBasicMaterial({ color: 0xf6db8b })
-    );
+    // Subtle floating diamond glint (red while locked by cluster/boss, gold when unlocked!)
+    const isInitiallyLocked =
+      (def.requiresBossDefeat && !this.defeatedBosses.has(def.requiresBossDefeat)) ||
+      (def.requiresEncounterClear && !this.clearedEncounters.has(def.requiresEncounterClear));
+    const beaconMat = new THREE.MeshBasicMaterial({
+      color: isInitiallyLocked ? 0xff6259 : 0xf6db8b,
+    });
+    const beacon = new THREE.Mesh(new THREE.OctahedronGeometry(0.18, 0), beaconMat);
     beacon.position.y = 1.48;
     beacon.visible = !isOpened;
     g.add(beacon);
 
     this.scene.add(g);
 
-    return {
+    const entry = {
       ...def,
       regionKey,
       position: new THREE.Vector3(def.x, y, def.z),
@@ -221,14 +264,15 @@ export class InteractableManager {
       beacon,
       opened: isOpened,
       openAnim: isOpened ? 1 : 0,
-      animate: (time, dt) => {
-        if (!beacon.visible && isOpened) {
-          // noop
-        }
+      animate: (time) => {
         if (beacon.visible) {
           beacon.rotation.y = time * 2.2;
           beacon.position.y = 1.45 + Math.sin(time * 3.5) * 0.14;
         }
+      },
+      syncLockVisual: () => {
+        const locked = this.isChestLocked(entry);
+        beaconMat.color.setHex(locked ? 0xff6259 : 0xf6db8b);
       },
       setOpenedVisual: () => {
         beacon.visible = false;
@@ -239,6 +283,7 @@ export class InteractableManager {
         }
       },
     };
+    return entry;
   }
 
   getNearestInteractable(playerPos) {
@@ -264,6 +309,9 @@ export class InteractableManager {
       if (item.requiresBossDefeat && !this.defeatedBosses.has(item.requiresBossDefeat)) {
         return `${item.name} (절벽의 수호자 처치 필요)`;
       }
+      if (item.requiresEncounterClear && !this.clearedEncounters.has(item.requiresEncounterClear)) {
+        return `${item.name} (주변 군락 전멸 시 잠금 해제)`;
+      }
       return `${item.name} 열기`;
     }
     return null;
@@ -274,7 +322,10 @@ export class InteractableManager {
       return { ok: false };
     }
     if (item.requiresBossDefeat && !this.defeatedBosses.has(item.requiresBossDefeat)) {
-      return { ok: false, locked: true };
+      return { ok: false, locked: true, reason: '절벽의 수호자를 먼저 처치해야 열립니다!' };
+    }
+    if (item.requiresEncounterClear && !this.clearedEncounters.has(item.requiresEncounterClear)) {
+      return { ok: false, locked: true, reason: '주변 몬스터 군락을 모두 처치해야 잠금이 풀립니다!' };
     }
     this.openedChests.add(item.id);
     item.opened = true;

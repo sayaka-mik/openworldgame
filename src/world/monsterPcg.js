@@ -1,111 +1,356 @@
 import { hash2D } from '../engine/terrain.js';
 
+export const ECOSYSTEM_META = {
+  waterside: {
+    label: '수변/연못',
+    anchorType: 'wild_den',
+    mapColor: 'rgba(110, 212, 232, 0.85)',
+  },
+  plains_forest: {
+    label: '평원/숲 경계',
+    anchorType: 'wild_den',
+    mapColor: 'rgba(164, 214, 124, 0.85)',
+  },
+  hill_chokepoint: {
+    label: '언덕/도로 요충지',
+    anchorType: 'raider_camp',
+    mapColor: 'rgba(242, 166, 94, 0.9)',
+  },
+  ancient_ruins: {
+    label: '고대 유적/고지대',
+    anchorType: 'ruins_site',
+    mapColor: 'rgba(182, 152, 245, 0.9)',
+  },
+};
+
 /**
- * Deterministic Irregular-Spacing Field Monster Pack Generator.
- * Uses TerrainEngine.isValidMonsterGround(x, z) as the single source of truth for
- * "where monsters are allowed to stand" — guaranteeing ZERO spawns in rivers, ponds,
- * bridges, steep cliffs, main roads, or bonfire sanctuaries.
+ * Classifies a valid ground position into one of the 4 ecological biome zones:
+ *  1) waterside       — near rivers / misty shallow pond in low basin
+ *  2) plains_forest   — rolling meadow & grove borders (feral hound territory)
+ *  3) hill_chokepoint — east camp / windmill plateaus & strategic roadside hills
+ *  4) ancient_ruins   — high plateaus, ruins outskirts & northern fortress approaches
+ */
+function classifyEcosystem(x, z, y, excl) {
+  const dRuins = Math.hypot(x - 290, z - -120);
+  const dWestFoothill = Math.hypot(x - -320, z - -420);
+  const dNorthFort = Math.hypot(x - 40, z - -520);
+  const dPond = Math.hypot(x - -290, z - 140);
+  const dEastCamp = Math.hypot(x - 270, z - 190);
+  const dWindmill = Math.hypot(x - -180, z - -140);
+
+  if (
+    (dRuins < 290 && y >= 10) ||
+    (dWestFoothill < 280 && y >= 14) ||
+    (dNorthFort < 280 && y >= 12)
+  ) {
+    return 'ancient_ruins';
+  }
+
+  if (dEastCamp < 260 || dWindmill < 250 || (y >= 11 && excl.distToRoad < 140)) {
+    return 'hill_chokepoint';
+  }
+
+  if (y >= 23.5) {
+    return 'ancient_ruins';
+  }
+
+  if ((dPond < 235 && y < 16) || (excl.distToRiver < 145 && y < 13)) {
+    return 'waterside';
+  }
+
+  return 'plains_forest';
+}
+
+function chooseTemplate(ecosystem, distFromHub, roll) {
+  if (ecosystem === 'waterside') {
+    const level = distFromHub < 420 ? (roll < 0.55 ? 1 : 2) : 3;
+    if (roll < 0.45) return { level, archetypes: ['slime', 'slime', 'slime'] };
+    if (roll < 0.78) return { level, archetypes: ['slime', 'slime', 'shaman'] };
+    return { level, archetypes: ['slime', 'slime', 'slime', 'slime'] };
+  }
+
+  if (ecosystem === 'plains_forest') {
+    const level = distFromHub < 420 ? 2 : distFromHub < 700 ? 3 : 4;
+    if (roll < 0.55) return { level, archetypes: ['feral_hound', 'feral_hound', 'feral_hound'] };
+    if (roll < 0.82) return { level, archetypes: ['feral_hound', 'feral_hound', 'slime', 'slime'] };
+    return { level, archetypes: ['feral_hound', 'feral_hound', 'feral_hound', 'feral_hound'] };
+  }
+
+  if (ecosystem === 'hill_chokepoint') {
+    const level = distFromHub < 520 ? 4 : 5;
+    if (roll < 0.55) return { level, archetypes: ['shield_raider', 'raider', 'shaman'] };
+    return { level, archetypes: ['shield_raider', 'raider', 'raider', 'shaman'] };
+  }
+
+  // ancient_ruins
+  const level = distFromHub < 600 ? 5 : 6;
+  if (roll < 0.52) return { level, archetypes: ['ruin_construct', 'slime', 'slime'] };
+  return { level, archetypes: ['ruin_construct', 'raider', 'raider'] };
+}
+
+function buildChestForCluster(id, ecosystem, cx, cz, level, yaw) {
+  const chestX = Math.round((cx + Math.cos(yaw) * 2.4) * 10) / 10;
+  const chestZ = Math.round((cz + Math.sin(yaw) * 2.4) * 10) / 10;
+
+  if (ecosystem === 'ancient_ruins') {
+    return {
+      id: `chest_${id}`,
+      name: '유적 수호 군락 보물 상자',
+      x: chestX,
+      z: chestZ,
+      yaw: yaw + Math.PI,
+      xpReward: 160 + level * 14,
+      drops: { raiderMark: 5, turbidCrystal: 3 },
+      requiresEncounterClear: id,
+    };
+  }
+  if (ecosystem === 'hill_chokepoint') {
+    return {
+      id: `chest_${id}`,
+      name: '약탈자 전술 군락 보물 상자',
+      x: chestX,
+      z: chestZ,
+      yaw: yaw + Math.PI,
+      xpReward: 135 + level * 12,
+      drops: { raiderMark: 4, turbidCrystal: 2 },
+      requiresEncounterClear: id,
+    };
+  }
+  return {
+    id: `chest_${id}`,
+    name: '야생 군락 보물 상자',
+    x: chestX,
+    z: chestZ,
+    yaw: yaw + Math.PI,
+    xpReward: 115 + level * 10,
+    drops: { turbidCrystal: 5 },
+    requiresEncounterClear: id,
+  };
+}
+
+/**
+ * Step 08: Ecosystem-Driven Tactical Cluster Generator.
+ * Replaces generic random-ish scatter with 4 ecological zone templates,
+ * visual ground anchors, encounter-clear reward chests (7 total),
+ * and strict monster budget control (65~80 total across POI + field).
  */
 export function generateFieldMonsterPacks(macro, terrain) {
   const cfg = macro.fieldMonsterPcg || {
-    cellSize: 150,
-    jitterRatio: 0.64,
-    presenceChance: 0.6,
-    minPackSpacing: 98,
+    cellSize: 165,
+    jitterRatio: 0.56,
+    presenceChance: 0.56,
+    minPackSpacing: 118,
     hubX: 0,
     hubZ: 320,
   };
 
-  const seed = (macro.seed || 202604) + 7919;
+  const seed = (macro.seed || 202604) + 8821;
   const b = macro.bounds;
-  const cell = cfg.cellSize;
-  const gx0 = Math.floor((b.minX + 40) / cell);
-  const gx1 = Math.floor((b.maxX - 40) / cell);
-  const gz0 = Math.floor((b.minZ + 40) / cell);
-  const gz1 = Math.floor((b.maxZ - 40) / cell);
-
   const packs = [];
-  let packSeq = 0;
 
+  // Total field monster budget so POI (16) + Field (~58~62) stays cleanly inside 65~80!
+  const MAX_FIELD_PACKS = 20;
+  const MAX_FIELD_MONSTERS = 62;
+  let totalFieldMonsters = 0;
+
+  const groundOpts = {
+    roadClearance: 12.5, // Road width ~7u -> center clearance >= 16u (>14u spec!)
+    bonfireClearance: 60,
+    poiClearance: 52,
+    maxSlopeDeg: 20,
+  };
+
+  const tryPlacePack = ({
+    id,
+    cx,
+    cz,
+    ecosystem,
+    level,
+    archetypes,
+    seedBias,
+    withChest = false,
+    chestName = null,
+    chestDrops = null,
+  }) => {
+    const centerCheck = terrain.isValidMonsterGround(cx, cz, groundOpts);
+    if (!centerCheck.valid) return false;
+
+    const enemies = [];
+    const baseAngle = hash2D(Math.round(cx), Math.round(cz), seed + seedBias) * Math.PI * 2;
+    for (let m = 0; m < archetypes.length; m++) {
+      const ang = baseAngle + (m / archetypes.length) * Math.PI * 2;
+      // Leave room at exact center (cx, cz) for visual camp anchor / chest
+      const dist = 4.6 + hash2D(Math.round(cx) + m * 7, Math.round(cz) - m * 5, seed + 137) * 2.4;
+      const mx = cx + Math.cos(ang) * dist;
+      const mz = cz + Math.sin(ang) * dist;
+
+      const mCheck = terrain.isValidMonsterGround(mx, mz, groundOpts);
+      if (!mCheck.valid) continue;
+
+      enemies.push({
+        archetype: archetypes[m],
+        level,
+        x: Math.round(mx * 10) / 10,
+        z: Math.round(mz * 10) / 10,
+        yaw: Math.round((ang + Math.PI) * 100) / 100,
+      });
+    }
+
+    if (enemies.length < 2) return false;
+    if (totalFieldMonsters + enemies.length > MAX_FIELD_MONSTERS) return false;
+
+    const ecoMeta = ECOSYSTEM_META[ecosystem] || ECOSYSTEM_META.plains_forest;
+    const rewardChest = withChest
+      ? {
+          ...buildChestForCluster(id, ecosystem, cx, cz, level, baseAngle),
+          ...(chestName ? { name: chestName } : {}),
+          ...(chestDrops ? { drops: chestDrops } : {}),
+        }
+      : null;
+
+    packs.push({
+      id,
+      ecosystem,
+      ecosystemLabel: ecoMeta.label,
+      anchorType: ecoMeta.anchorType,
+      centerX: Math.round(cx * 10) / 10,
+      centerZ: Math.round(cz * 10) / 10,
+      anchorYaw: Math.round(baseAngle * 100) / 100,
+      level,
+      leashRadius: 34,
+      enemies,
+      rewardChest,
+    });
+    totalFieldMonsters += enemies.length;
+    return true;
+  };
+
+  // 1. Pinned Strategic & Step 09 Quest-Linked Ecological Clusters (3 guaranteed anchors)
+  const pinnedClusters = [
+    {
+      id: 'cluster_pond_west_hounds',
+      cx: -410,
+      cz: 145,
+      ecosystem: 'plains_forest',
+      level: 2,
+      archetypes: ['feral_hound', 'feral_hound', 'feral_hound', 'feral_hound'],
+      seedBias: 17,
+      withChest: true,
+      chestName: '연못 서쪽 들개 소굴 상자',
+      chestDrops: { turbidCrystal: 5 },
+    },
+    {
+      id: 'cluster_east_hill_vanguard',
+      cx: 250,
+      cz: 70,
+      ecosystem: 'hill_chokepoint',
+      level: 4,
+      archetypes: ['shield_raider', 'raider', 'raider', 'raider', 'shaman'],
+      seedBias: 31,
+      withChest: true,
+      chestName: '동부 언덕 약탈자 보급 상자',
+      chestDrops: { raiderMark: 5, turbidCrystal: 2 },
+    },
+    {
+      id: 'cluster_west_highland_ruin',
+      cx: -170,
+      cz: -370,
+      ecosystem: 'ancient_ruins',
+      level: 6,
+      archetypes: ['ruin_construct', 'raider', 'raider'],
+      seedBias: 47,
+      withChest: true,
+      chestName: '서부 고지대 유적 보물 상자',
+      chestDrops: { raiderMark: 6 },
+    },
+  ];
+
+  for (const pin of pinnedClusters) {
+    tryPlacePack(pin);
+  }
+
+  // 2. Deterministic Cell-Scanned Ecological Clusters across Eastern Plains
+  const cell = cfg.cellSize || 165;
+  const gx0 = Math.floor((b.minX + 48) / cell);
+  const gx1 = Math.floor((b.maxX - 48) / cell);
+  const gz0 = Math.floor((b.minZ + 48) / cell);
+  const gz1 = Math.floor((b.maxZ - 48) / cell);
+
+  const candidates = [];
   for (let gx = gx0; gx <= gx1; gx++) {
     for (let gz = gz0; gz <= gz1; gz++) {
-      // Irregular presence roll so empty stretches & clusters alternate naturally
       const presence = hash2D(gx, gz, seed + 13);
-      if (presence > cfg.presenceChance) continue;
+      if (presence > (cfg.presenceChance ?? 0.56)) continue;
 
-      // Irregular jittered candidate position inside macro cell
-      const jx = (hash2D(gx, gz, seed + 29) - 0.5) * cfg.jitterRatio * cell;
-      const jz = (hash2D(gx, gz, seed + 47) - 0.5) * cfg.jitterRatio * cell;
+      const jx = (hash2D(gx, gz, seed + 29) - 0.5) * (cfg.jitterRatio ?? 0.56) * cell;
+      const jz = (hash2D(gx, gz, seed + 47) - 0.5) * (cfg.jitterRatio ?? 0.56) * cell;
       const cx = (gx + 0.5) * cell + jx;
       const cz = (gz + 0.5) * cell + jz;
 
-      // Validate center on dry walkable monster ground
-      const groundCheck = terrain.isValidMonsterGround(cx, cz);
-      if (!groundCheck.valid) continue;
+      const chk = terrain.isValidMonsterGround(cx, cz, groundOpts);
+      if (!chk.valid) continue;
 
-      // Enforce minimum spacing against already placed field packs
-      let tooClose = false;
-      for (let i = 0; i < packs.length; i++) {
-        if (Math.hypot(cx - packs[i].centerX, cz - packs[i].centerZ) < cfg.minPackSpacing) {
-          tooClose = true;
-          break;
-        }
+      const excl = terrain.getExclusionInfo(cx, cz);
+      const ecosystem = classifyEcosystem(cx, cz, chk.y, excl);
+      const roll = hash2D(gx, gz, seed + 83);
+      candidates.push({ gx, gz, cx, cz, y: chk.y, ecosystem, roll, priority: hash2D(gx, gz, seed + 199) });
+    }
+  }
+
+  // Deterministic ordering that balances all 4 ecosystems cleanly
+  candidates.sort((a, bCand) => a.priority - bCand.priority);
+
+  let seq = 0;
+  let extraChestCount = 0;
+  const MAX_EXTRA_CHESTS = 4; // 3 pinned chests + 4 tactical/ruin chests = 7 total (spec: 6~8)
+  const ecoCounts = {
+    waterside: 0,
+    plains_forest: 1, // pinned cluster_pond_west_hounds
+    hill_chokepoint: 1, // pinned cluster_east_hill_vanguard
+    ancient_ruins: 1, // pinned cluster_west_highland_ruin
+  };
+  const ECO_CAPS = {
+    waterside: 5,
+    plains_forest: 6,
+    hill_chokepoint: 5,
+    ancient_ruins: 4,
+  };
+
+  for (const cand of candidates) {
+    if (packs.length >= MAX_FIELD_PACKS || totalFieldMonsters >= MAX_FIELD_MONSTERS - 2) break;
+    if ((ecoCounts[cand.ecosystem] || 0) >= (ECO_CAPS[cand.ecosystem] ?? 5)) continue;
+
+    // Enforce comfortable spacing between clusters
+    let tooClose = false;
+    for (let i = 0; i < packs.length; i++) {
+      if (Math.hypot(cand.cx - packs[i].centerX, cand.cz - packs[i].centerZ) < (cfg.minPackSpacing ?? 118)) {
+        tooClose = true;
+        break;
       }
-      if (tooClose) continue;
+    }
+    if (tooClose) continue;
 
-      // Scale level & enemy composition smoothly by distance from Central River Town
-      const distFromHub = Math.hypot(cx - cfg.hubX, cz - cfg.hubZ);
-      const variantRoll = hash2D(gx, gz, seed + 83);
-      let baseLevel = 1;
-      let archetypes = ['slime', 'slime'];
+    const distFromHub = Math.hypot(cand.cx - (cfg.hubX ?? 0), cand.cz - (cfg.hubZ ?? 320));
+    const tpl = chooseTemplate(cand.ecosystem, distFromHub, cand.roll);
+    const eligibleChest =
+      extraChestCount < MAX_EXTRA_CHESTS &&
+      (cand.ecosystem === 'ancient_ruins' || cand.ecosystem === 'hill_chokepoint');
 
-      if (distFromHub < 380) {
-        baseLevel = variantRoll < 0.55 ? 1 : 2;
-        archetypes = variantRoll < 0.72 ? ['slime', 'slime'] : ['slime', 'slime', 'slime'];
-      } else if (distFromHub < 740) {
-        baseLevel = 3 + Math.floor(variantRoll * 2); // Lv.3 ~ 4
-        if (variantRoll < 0.4) archetypes = ['slime', 'slime', 'slime'];
-        else if (variantRoll < 0.76) archetypes = ['raider', 'slime'];
-        else archetypes = ['raider', 'raider'];
-      } else {
-        baseLevel = 5 + Math.floor(variantRoll * 3); // Lv.5 ~ 7
-        if (variantRoll < 0.35) archetypes = ['raider', 'raider'];
-        else if (variantRoll < 0.72) archetypes = ['raider', 'shaman'];
-        else archetypes = ['slime', 'slime', 'raider'];
-      }
+    seq += 1;
+    const placed = tryPlacePack({
+      id: `eco_${cand.ecosystem}_${seq}`,
+      cx: cand.cx,
+      cz: cand.cz,
+      ecosystem: cand.ecosystem,
+      level: tpl.level,
+      archetypes: tpl.archetypes,
+      seedBias: 109 + seq * 7,
+      withChest: eligibleChest,
+    });
 
-      // Place each member around pack center and re-verify valid monster ground!
-      const enemies = [];
-      const baseAngle = hash2D(gx, gz, seed + 109) * Math.PI * 2;
-      for (let m = 0; m < archetypes.length; m++) {
-        const ang = baseAngle + (m / archetypes.length) * Math.PI * 2;
-        const dist = m === 0 ? 0 : 4.2 + hash2D(gx + m, gz - m, seed + 137) * 2.2;
-        const mx = cx + Math.cos(ang) * dist;
-        const mz = cz + Math.sin(ang) * dist;
-
-        const mCheck = m === 0 ? groundCheck : terrain.isValidMonsterGround(mx, mz);
-        if (!mCheck.valid) continue;
-
-        enemies.push({
-          archetype: archetypes[m],
-          level: baseLevel,
-          x: Math.round(mx * 10) / 10,
-          z: Math.round(mz * 10) / 10,
-          yaw: Math.round((ang + Math.PI) * 100) / 100,
-        });
-      }
-
-      if (enemies.length === 0) continue;
-
-      packSeq += 1;
-      packs.push({
-        id: `field_pack_${packSeq}`,
-        centerX: Math.round(cx * 10) / 10,
-        centerZ: Math.round(cz * 10) / 10,
-        level: baseLevel,
-        leashRadius: 32,
-        enemies,
-      });
+    if (placed) {
+      ecoCounts[cand.ecosystem] = (ecoCounts[cand.ecosystem] || 0) + 1;
+      if (eligibleChest) extraChestCount += 1;
     }
   }
 

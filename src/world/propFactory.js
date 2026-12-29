@@ -679,4 +679,137 @@ export class PropFactory {
 
     return {};
   }
+
+  /**
+   * Step 08: Low-draw-call merged visual anchor props for field monster clusters
+   * so packs feel grounded in living camps, ruins, or wild dens (1~3 draw calls per pack, castShadow=false).
+   */
+  buildClusterAnchor(pack, terrain, paletteKey = 'dawnMeadow') {
+    const palette = getPalette(paletteKey);
+    const cx = pack.centerX;
+    const cz = pack.centerZ;
+    const cy = terrain.getGroundHeight(cx, cz);
+    const yaw = pack.anchorYaw || 0;
+    const group = new THREE.Group();
+    const colliders = [];
+
+    const makeMatrix = (wx, wy, wz, rx, ry, rz, sx, sy, sz) =>
+      new THREE.Matrix4().compose(
+        new THREE.Vector3(wx, wy, wz),
+        new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)),
+        new THREE.Vector3(sx, sy, sz)
+      );
+
+    if (pack.anchorType === 'raider_camp') {
+      // Raider Camp Anchor: small campfire + 2 wooden barricades & 2 supply crates
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.68, 0.16, 5, 8), flatMat(palette.stoneDark));
+      ring.rotation.x = Math.PI / 2;
+      ring.position.set(cx, cy + 0.1, cz);
+      group.add(ring);
+
+      const flame = new THREE.Mesh(
+        new THREE.ConeGeometry(0.32, 0.75, 5),
+        flatMat(palette.bonfireEmber, { emissive: palette.bonfireEmber, emissiveIntensity: 1.1 })
+      );
+      flame.position.set(cx, cy + 0.42, cz);
+      group.add(flame);
+
+      const woodParts = [];
+      const offsets = [
+        { d: 2.3, a: yaw + 1.4, kind: 'crate' },
+        { d: 2.7, a: yaw + 1.9, kind: 'crate' },
+        { d: 3.1, a: yaw - 1.3, kind: 'fence' },
+        { d: 3.1, a: yaw - 2.1, kind: 'fence' },
+      ];
+      for (const o of offsets) {
+        const px = cx + Math.cos(o.a) * o.d;
+        const pz = cz + Math.sin(o.a) * o.d;
+        const py = terrain.getGroundHeight(px, pz);
+        if (o.kind === 'crate') {
+          woodParts.push({
+            geom: new THREE.BoxGeometry(0.95, 0.88, 0.95),
+            matrix: makeMatrix(px, py + 0.44, pz, 0, o.a, 0, 1, 1, 1),
+          });
+          colliders.push({ type: 'circle', x: px, z: pz, radius: 0.6 });
+        } else {
+          woodParts.push({
+            geom: new THREE.BoxGeometry(2.1, 1.35, 0.24),
+            matrix: makeMatrix(px, py + 0.62, pz, 0, o.a + Math.PI * 0.5, 0, 1, 1, 1),
+          });
+          colliders.push({ type: 'circle', x: px, z: pz, radius: 0.85 });
+        }
+      }
+      const woodMesh = new THREE.Mesh(mergeGeometries(woodParts), flatMat(palette.woodMid));
+      woodMesh.receiveShadow = true;
+      group.add(woodMesh);
+      return { mesh: group, colliders };
+    }
+
+    if (pack.anchorType === 'ruins_site') {
+      // Ancient Ruins Anchor: 3 weathered broken stone columns + fallen plinth (1 draw call)
+      const stoneParts = [];
+      const pillars = [
+        { d: 2.4, a: yaw + 0.9, h: 3.4, tilt: 0.08 },
+        { d: 2.9, a: yaw + 2.8, h: 2.4, tilt: -0.14 },
+        { d: 2.6, a: yaw - 1.5, h: 4.1, tilt: 0.05 },
+      ];
+      for (const p of pillars) {
+        const px = cx + Math.cos(p.a) * p.d;
+        const pz = cz + Math.sin(p.a) * p.d;
+        const py = terrain.getGroundHeight(px, pz);
+        stoneParts.push({
+          geom: new THREE.CylinderGeometry(0.42, 0.5, p.h, 6),
+          matrix: makeMatrix(px, py + p.h * 0.46, pz, p.tilt, p.a, p.tilt * 0.6, 1, 1, 1),
+        });
+        stoneParts.push({
+          geom: new THREE.BoxGeometry(1.18, 0.34, 1.18),
+          matrix: makeMatrix(px, py + 0.16, pz, 0, p.a, 0, 1, 1, 1),
+        });
+        colliders.push({ type: 'circle', x: px, z: pz, radius: 0.64 });
+      }
+      stoneParts.push({
+        geom: new THREE.BoxGeometry(1.9, 0.42, 1.15),
+        matrix: makeMatrix(cx, cy + 0.18, cz, 0.06, yaw + 0.4, -0.05, 1, 1, 1),
+      });
+      const stoneMesh = new THREE.Mesh(mergeGeometries(stoneParts), flatMat(palette.stoneLight));
+      stoneMesh.receiveShadow = true;
+      group.add(stoneMesh);
+      return { mesh: group, colliders };
+    }
+
+    // Wild Den Anchor (waterside / plains_forest): rock cairn cluster + fallen log (2 draw calls)
+    const rockParts = [];
+    const rocks = [
+      { d: 0.8, a: yaw, r: 0.95 },
+      { d: 1.7, a: yaw + 2.1, r: 0.72 },
+      { d: 1.6, a: yaw - 1.9, r: 0.64 },
+    ];
+    for (const r of rocks) {
+      const rx = cx + Math.cos(r.a) * r.d;
+      const rz = cz + Math.sin(r.a) * r.d;
+      const ry = terrain.getGroundHeight(rx, rz);
+      rockParts.push({
+        geom: new THREE.DodecahedronGeometry(r.r, 0),
+        matrix: makeMatrix(rx, ry + r.r * 0.42, rz, 0.2, r.a, 0.15, 1.15, 0.75, 1.0),
+      });
+    }
+    colliders.push({ type: 'circle', x: cx, z: cz, radius: 1.15 });
+    const rockMesh = new THREE.Mesh(mergeGeometries(rockParts), flatMat(palette.stoneMid));
+    rockMesh.receiveShadow = true;
+    group.add(rockMesh);
+
+    const lx = cx + Math.cos(yaw + 0.7) * 2.4;
+    const lz = cz + Math.sin(yaw + 0.7) * 2.4;
+    const ly = terrain.getGroundHeight(lx, lz);
+    const log = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.28, 0.34, 3.2, 6),
+      flatMat(palette.woodDark)
+    );
+    log.position.set(lx, ly + 0.24, lz);
+    log.rotation.set(Math.PI / 2, 0, yaw + 1.1);
+    log.receiveShadow = true;
+    group.add(log);
+
+    return { mesh: group, colliders };
+  }
 }

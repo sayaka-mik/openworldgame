@@ -216,18 +216,6 @@ export const EASTERN_PLAINS_MACRO = {
         { type: 'brazier', x: -11, z: 312, scale: 0.95 },
         { type: 'crate', x: 10, z: 328, yaw: 0.4, scale: 1.0 },
       ],
-      // Temporary Step 07 test clearing showcase (removed in Step 08 ecosystem overhaul)
-      encounters: [
-        {
-          id: 'temp_step7_showcase',
-          leashRadius: 28,
-          enemies: [
-            { archetype: 'feral_hound', level: 2, x: 24, z: 350, yaw: -2.4 },
-            { archetype: 'shield_raider', level: 4, x: 34, z: 346, yaw: -2.4 },
-            { archetype: 'ruin_construct', level: 6, x: 45, z: 350, yaw: -2.4 },
-          ],
-        },
-      ],
     },
     {
       id: 'misty_shallow_pond_poi',
@@ -258,6 +246,7 @@ export const EASTERN_PLAINS_MACRO = {
             { archetype: 'slime', level: 1, x: -272, z: 132, yaw: 0.4 },
             { archetype: 'slime', level: 1, x: -306, z: 128, yaw: -0.6 },
             { archetype: 'slime', level: 1, x: -288, z: 162, yaw: Math.PI },
+            { archetype: 'slime', level: 2, x: -268, z: 152, yaw: 2.2 },
           ],
         },
       ],
@@ -308,7 +297,7 @@ export const EASTERN_PLAINS_MACRO = {
           id: 'enc_east_meadow_camp',
           leashRadius: 36,
           enemies: [
-            { archetype: 'raider', level: 4, x: 262, z: 186, yaw: -1.4 },
+            { archetype: 'shield_raider', level: 4, x: 262, z: 186, yaw: -1.4 },
             { archetype: 'raider', level: 4, x: 264, z: 196, yaw: -1.6 },
             { archetype: 'shaman', level: 4, x: 277, z: 190, yaw: -1.5 },
           ],
@@ -372,8 +361,8 @@ export const EASTERN_PLAINS_MACRO = {
           id: 'enc_windmill_patrol',
           leashRadius: 36,
           enemies: [
-            { archetype: 'raider', level: 5, x: -206, z: -124, yaw: 0.5 },
-            { archetype: 'slime', level: 4, x: -214, z: -136, yaw: 0.8 },
+            { archetype: 'feral_hound', level: 4, x: -206, z: -124, yaw: 0.5 },
+            { archetype: 'feral_hound', level: 4, x: -214, z: -136, yaw: 0.8 },
           ],
         },
       ],
@@ -412,9 +401,9 @@ export const EASTERN_PLAINS_MACRO = {
           id: 'enc_riverside_ruins',
           leashRadius: 38,
           enemies: [
-            { archetype: 'raider', level: 6, x: 282, z: -116, yaw: -0.3 },
-            { archetype: 'raider', level: 6, x: 298, z: -114, yaw: 0.4 },
-            { archetype: 'shaman', level: 6, x: 292, z: -134, yaw: 0 },
+            { archetype: 'ruin_construct', level: 6, x: 290, z: -116, yaw: 0 },
+            { archetype: 'raider', level: 6, x: 280, z: -112, yaw: -0.3 },
+            { archetype: 'shaman', level: 6, x: 296, z: -132, yaw: 0.2 },
           ],
         },
       ],
@@ -463,9 +452,9 @@ export const EASTERN_PLAINS_MACRO = {
           id: 'enc_west_foothills',
           leashRadius: 36,
           enemies: [
-            { archetype: 'slime', level: 6, x: -328, z: -418, yaw: 0.2 },
+            { archetype: 'ruin_construct', level: 6, x: -320, z: -422, yaw: 0 },
+            { archetype: 'slime', level: 6, x: -328, z: -416, yaw: 0.2 },
             { archetype: 'slime', level: 6, x: -312, z: -416, yaw: -0.2 },
-            { archetype: 'shaman', level: 7, x: -320, z: -430, yaw: 0 },
           ],
         },
       ],
