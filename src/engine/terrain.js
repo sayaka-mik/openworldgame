@@ -233,8 +233,8 @@ export class TerrainEngine {
       1
     );
 
-    const tier1 = smoothstep((e - 0.35) / 0.095);
-    const tier2 = smoothstep((e - 0.69) / 0.115);
+    const tier1 = smoothstep((e - 0.32) / 0.165);
+    const tier2 = smoothstep((e - 0.69) / 0.125);
 
     const basinBase = 1.5 + detailRoll * 2.4 + macroWave * 1.1;
     const midPlateauLift = tier1 * (17.5 + detailRoll * 3.2 + macroWave * 2.8);
@@ -305,7 +305,7 @@ export class TerrainEngine {
       }
     }
 
-    // Rivers (AABB-culled)
+    // Rivers (AABB-culled) — Single continuous S-curve profile from riverbed to bank (ZERO cliff ledge!)
     const rivers = macro.rivers || [];
     for (let ri = 0; ri < rivers.length; ri++) {
       const rb = this._riverBounds[ri];
@@ -313,27 +313,28 @@ export class TerrainEngine {
       const river = rivers[ri];
       const d = pointToPolyline(x, z, river.points);
       const halfW = river.width * 0.5;
-      const outer = halfW + (river.bankWidth || 22);
+      const outer = halfW + Math.max(24, river.bankWidth || 24);
       if (d >= outer) continue;
 
-      const bedY = (river.waterLevel ?? -0.9) - (river.depth ?? 2.2) * 0.52;
-      if (d <= halfW) {
-        const innerT = smoothstep(1 - d / Math.max(1, halfW));
-        h = lerp(h, bedY, 0.8 + innerT * 0.2);
-        riverWeight = Math.max(riverWeight, 1);
-        shoreWeight = Math.max(shoreWeight, 1);
+      const waterY = river.waterLevel ?? -0.9;
+      const bedY = waterY - Math.min(1.25, (river.depth ?? 2.2) * 0.52);
+      const innerFlat = halfW * 0.42;
+
+      // Continuous smoothstep across the ENTIRE channel + bank so max bank slope stays gentle (<18 deg)
+      const channelT =
+        d <= innerFlat
+          ? 1
+          : smoothstep(1 - (d - innerFlat) / Math.max(1, outer - innerFlat));
+      const bankLimit = waterY + 2.4;
+      const baseForRiver = Math.min(h, lerp(h, bankLimit, channelT * 0.75));
+      h = lerp(baseForRiver, bedY, channelT);
+
+      shoreWeight = Math.max(shoreWeight, clamp(channelT * 1.25, 0, 1));
+      if (d <= halfW + 2.5) {
+        riverWeight = Math.max(riverWeight, channelT);
         roadWeight = 0;
         hasWater = true;
-        waterLevel = Math.max(waterLevel, river.waterLevel ?? -0.9);
-      } else {
-        const bankT = smoothstep(1 - (d - halfW) / Math.max(1, outer - halfW));
-        const bankTarget = (river.waterLevel ?? -0.9) + 1.9;
-        h = lerp(h, Math.min(h, bankTarget), bankT * 0.82);
-        shoreWeight = Math.max(shoreWeight, bankT * 0.82);
-        if (d <= halfW + 4) {
-          hasWater = true;
-          waterLevel = Math.max(waterLevel, river.waterLevel ?? -0.9);
-        }
+        waterLevel = Math.max(waterLevel, waterY);
       }
     }
 
@@ -609,7 +610,19 @@ export class TerrainEngine {
       size,
     });
 
-    geom.computeVertexNormals();
+    // Compute seamless world-continuous vertex normals from the global 801x801 baked heightmap
+    // so adjacent chunks have identical normals across 160u borders (zero shading seam!)
+    const normArray = new Float32Array(count * 3);
+    const nTmp = this._normalTmp;
+    for (let i = 0; i < count; i++) {
+      const wx = centerX + pos.getX(i);
+      const wz = centerZ + pos.getZ(i);
+      this.getNormal(wx, wz, nTmp);
+      normArray[i * 3] = nTmp.x;
+      normArray[i * 3 + 1] = nTmp.y;
+      normArray[i * 3 + 2] = nTmp.z;
+    }
+    geom.setAttribute('normal', new THREE.BufferAttribute(normArray, 3));
     const normals = geom.attributes.normal;
 
     const colors = new Float32Array(count * 3);
@@ -661,12 +674,12 @@ export class TerrainEngine {
 
     geom.setAttribute('color', new THREE.BufferAttribute(colors, 3));
 
-    // Shared Terrain & Water Materials with lightweight procedural CanvasTexture + bumpMap
+    // Shared Terrain & Water Materials (Smooth vertex normals on terrain to remove blocky hill facets!)
     if (!this._sharedTerrainMat) {
       const tex = getProceduralTextures();
       this._sharedTerrainMat = new THREE.MeshStandardMaterial({
         vertexColors: true,
-        flatShading: true,
+        flatShading: false,
         map: tex.terrain.map,
         bumpMap: tex.terrain.bumpMap,
         bumpScale: 0.16,

@@ -283,7 +283,7 @@ export const EASTERN_PLAINS_MACRO = {
       x: 270,
       z: 190,
       padRadius: 24,
-      padBlend: 34,
+      padBlend: 48,
       targetY: 19.0, // Mid-Plateau overlooking the river valley!
       clearRadius: 34,
       bgm: 'meadow',

@@ -170,16 +170,26 @@ export class SkillSystem {
       destZ = startPos.z + (dz / dist) * dashDist;
     }
 
-    // Step along dash in small increments so cliffs/obstacles stay respected
+    // Step along dash in small increments respecting cliffs/obstacles & current airborne height!
     let curX = startPos.x;
     let curZ = startPos.z;
+    let dashY = Math.max(startPos.y, this.terrain.getHeight(curX, curZ)) + 0.45;
     const steps = 6;
     const stepDX = (destX - startPos.x) / steps;
     const stepDZ = (destZ - startPos.z) / steps;
     for (let i = 0; i < steps; i++) {
-      const res = this.collision.resolveHorizontalMove(curX, curZ, stepDX, stepDZ, PLAYER_CONFIG.RADIUS, 44);
+      const res = this.collision.resolveHorizontalMove(
+        curX,
+        curZ,
+        stepDX,
+        stepDZ,
+        PLAYER_CONFIG.RADIUS,
+        48,
+        dashY
+      );
       curX = res.x;
       curZ = res.z;
+      dashY = Math.max(dashY, this.terrain.getHeight(curX, curZ) + 0.35);
     }
 
     player.position.set(curX, this.terrain.getHeight(curX, curZ), curZ);

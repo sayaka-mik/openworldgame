@@ -58,9 +58,18 @@ export class CollisionSystem {
   }
 
   /**
-   * Moves an actor horizontally from (x, z) by (dx, dz), respecting slope limits and static colliders.
+   * Moves an actor horizontally from (x, z) by (dx, dz), respecting slope limits,
+   * airborne jump clearance (`actorY`), and static colliders.
    */
-  resolveHorizontalMove(x, z, dx, dz, radius, maxSlopeDeg = WORLD_CONFIG.MAX_CLIMB_SLOPE_DEG) {
+  resolveHorizontalMove(
+    x,
+    z,
+    dx,
+    dz,
+    radius,
+    maxSlopeDeg = WORLD_CONFIG.MAX_CLIMB_SLOPE_DEG,
+    actorY = null
+  ) {
     let nx = x + dx;
     let nz = z + dz;
 
@@ -68,16 +77,21 @@ export class CollisionSystem {
     nx = Math.max(this.worldBounds.minX, Math.min(this.worldBounds.maxX, nx));
     nz = Math.max(this.worldBounds.minZ, Math.min(this.worldBounds.maxZ, nz));
 
-    // Slope gating: block steep uphill movement, slide along contour
+    // Slope gating: respect airborne actorY so jumping / dashing over ledges works cleanly!
     const stepDist = Math.hypot(nx - x, nz - z);
     if (stepDist > 1e-4) {
       const curY = this.terrain.getHeight(x, z);
       const nextY = this.terrain.getHeight(nx, nz);
-      const rise = nextY - curY;
-      if (rise > 0.02) {
+      const effectiveY = actorY !== null ? Math.max(curY, actorY) : curY;
+      const isAirborne = actorY !== null && actorY > curY + 0.12;
+      const rise = nextY - effectiveY;
+
+      // Allow stepping cleanly over small lips when airborne (up to 0.65u above feet)
+      const clearByJump = isAirborne && rise <= 0.65;
+      if (rise > 0.02 && !clearByJump) {
         const slopeDeg = this.terrain.getSlopeDeg(nx, nz);
         const dirSlopeDeg = (Math.atan2(rise, stepDist) * 180) / Math.PI;
-        if (slopeDeg > maxSlopeDeg && dirSlopeDeg > maxSlopeDeg * 0.72) {
+        if (slopeDeg > maxSlopeDeg && dirSlopeDeg > maxSlopeDeg * 0.78) {
           // Project move vector onto downhill/contour tangent
           const normal = this.terrain.getNormal(nx, nz);
           const uphillX = -normal.x;
@@ -87,12 +101,12 @@ export class CollisionSystem {
           const uz = uphillZ / uLen;
           const intoWall = (nx - x) * ux + (nz - z) * uz;
           if (intoWall > 0) {
-            nx -= ux * intoWall * 1.08;
-            nz -= uz * intoWall * 1.08;
+            nx -= ux * intoWall * 1.05;
+            nz -= uz * intoWall * 1.05;
           }
-          // Re-check if still too steep
+          // Re-check if still climbing an extreme cliff
           const retryY = this.terrain.getHeight(nx, nz);
-          if (retryY - curY > 0.05 && this.terrain.getSlopeDeg(nx, nz) > maxSlopeDeg + 4) {
+          if (retryY - effectiveY > 0.08 && this.terrain.getSlopeDeg(nx, nz) > maxSlopeDeg + 6) {
             nx = x;
             nz = z;
           }

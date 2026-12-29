@@ -735,7 +735,9 @@ export class Player {
       this.position.z,
       dx,
       dz,
-      PLAYER_CONFIG.RADIUS
+      PLAYER_CONFIG.RADIUS,
+      undefined,
+      this.position.y
     );
 
     let px = resolved.x;
