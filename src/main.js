@@ -29,6 +29,9 @@ import { BossWardenEnemy } from './gameplay/enemies/bossWarden.js';
 import { FeralHoundEnemy } from './gameplay/enemies/feralHound.js';
 import { ShieldRaiderEnemy } from './gameplay/enemies/shieldRaider.js';
 import { RuinConstructEnemy } from './gameplay/enemies/ruinConstruct.js';
+import { CrimsonDuelistEnemy } from './gameplay/enemies/crimsonDuelist.js';
+import { AbyssalColossusEnemy } from './gameplay/enemies/abyssalColossus.js';
+import { ENDLESS_ARENA_CENTER, EndlessTrialManager } from './gameplay/endlessTrial.js';
 import { HUD } from './ui/hud.js';
 import { FloatingTextManager } from './ui/floatingNumbers.js';
 import { MobileControls } from './ui/mobileControls.js';
@@ -45,6 +48,8 @@ const ENEMY_FACTORIES = {
   feral_hound: (cfg, deps) => new FeralHoundEnemy(cfg, deps),
   shield_raider: (cfg, deps) => new ShieldRaiderEnemy(cfg, deps),
   ruin_construct: (cfg, deps) => new RuinConstructEnemy(cfg, deps),
+  crimson_duelist: (cfg, deps) => new CrimsonDuelistEnemy(cfg, deps),
+  abyssal_colossus: (cfg, deps) => new AbyssalColossusEnemy(cfg, deps),
 };
 
 class GameApp {
@@ -164,6 +169,68 @@ class GameApp {
       (eDef, extra) => this._createEnemyInstance(eDef, extra)
     );
 
+    // Step 21: Endless Gauntlet (무한 시련) Endgame Manager
+    this.endlessTrial = new EndlessTrialManager({
+      enemiesList: this.enemies,
+      createEnemy: (eDef, extra) => this._createEnemyInstance(eDef, extra),
+      getPlayerLevel: () => this.stats.level,
+      getWorldLevel: () => this.stats.worldLevel,
+      onRoundStarted: (info) => {
+        this.audio.playLevelUp();
+        const modeDesc =
+          info.mode === 'time_attack'
+            ? `타임어택 3분 · 정예 ${info.enemyCount}체`
+            : `승리하기 (시간 제한 없음) · 적 ${info.enemyCount}체`;
+        this.hud.showZoneBanner(`무한 시련 Round ${info.round}`, `${info.title} (${modeDesc})`);
+        this.hud.showToast(
+          `⚔ 무한 시련 R${info.round} 시작! [${info.title}] · HP ×${info.scaling.hpMult.toFixed(1)}`,
+          'warn'
+        );
+      },
+      onRoundCleared: (res) => {
+        this.audio.playLevelUp();
+        const lvRes = this.stats.addXp(res.xpReward);
+        const gainedDrops = this.stats.addDrops(res.drops, false);
+        let artText = '';
+        if (res.grantArtifact) {
+          const art = this.artifactSystem.generateArtifact(res.effectiveArtWl);
+          const rLbl = ARTIFACT_RARITIES[art.rarity].label;
+          artText = ` · 성유물 [${rLbl}] ${this.artifactSystem.getDisplayName(art)}`;
+        }
+        if (lvRes.levelsGained > 0) {
+          this.player.onLevelUp(lvRes.hpDelta);
+          this._syncAllEnemyScaling(false);
+        }
+        this.vfx.spawnHealBurst(this.player.position, 0xff6b78, 0xffe48a, 30);
+        const recStr = res.isNewRecord ? ` ★ 신기록 R${res.bestRound}! (파괴 방지권 +1)` : '';
+        this.hud.showZoneBanner(
+          `무한 시련 R${res.clearedRound} 클리어!`,
+          `정비 후 비석에서 R${res.nextRound} 도전 가능`
+        );
+        this.hud.showToast(
+          `R${res.clearedRound} 돌파! +${res.xpReward} XP${this._formatDropsText(gainedDrops)}${artText}${recStr}`,
+          'xp'
+        );
+        this._persistState();
+      },
+      onRunFailed: (info) => {
+        this.audio.playPlayerHurt();
+        const reasonStr =
+          info.reason === 'flee'
+            ? '시련 구역 이탈(도주)'
+            : info.reason === 'timeout'
+              ? '타임어택 시간 초과'
+              : '전투 중 사망';
+        this.hud.showZoneBanner('무한 시련 실패', `${reasonStr} · R1부터 재도전 (최고 R${info.bestRound})`);
+        this.hud.showToast(
+          `무한 시련 R${info.failedRound} 실패 (${reasonStr}) — 현재 라운드 초기화 (최고 기록 R${info.bestRound} 유지)`,
+          'warn'
+        );
+        this._persistState();
+      },
+    });
+    this.endlessTrial.loadState(saved?.endlessTrial);
+
     // Step 14 + Step 19: Continuous Day/Night Cycle + 3x/Day Respawn Schedule (06:00 / 14:00 / 22:00)
     this.townPointLight = new THREE.PointLight(0xffbe66, 0, 74, 1.35);
     this.townPointLight.position.set(0, this.terrain.getGroundHeight(0, 354) + 12.5, 354);
@@ -271,6 +338,7 @@ class GameApp {
         if (delta > 0) this.audio.playLevelUp();
         else this.audio.playUiClick();
         for (const enemy of this.enemies) {
+          if (enemy.isEndlessTrial) continue;
           enemy.resetForBonfire(newWl, this.stats.level);
         }
         this._persistState();
@@ -963,6 +1031,12 @@ class GameApp {
       return;
     }
 
+    // Step 21: Near Endless Gauntlet Obelisk -> Start Next Round!
+    if (nearest.type === 'endless_obelisk') {
+      this._startEndlessTrialRound();
+      return;
+    }
+
     // Near Chest: open chest
     if (nearest.type === 'chest') {
       const res = this.interactables.openChest(nearest);
@@ -996,6 +1070,7 @@ class GameApp {
 
   _syncAllEnemyScaling(refillAll = false) {
     for (const enemy of this.enemies) {
+      if (enemy.isEndlessTrial) continue;
       enemy.applyScaling(this.stats.worldLevel, this.stats.level, refillAll);
     }
   }
@@ -1043,13 +1118,33 @@ class GameApp {
     }
     // Respawn dead POI/Boss enemies whose spawn point is >40u away from player (zero jarring pop-in!)
     for (const enemy of this.enemies) {
-      if (enemy.dynamicZoneId || enemy.isTrialEnemy || !enemy.dead) continue;
+      if (enemy.dynamicZoneId || enemy.isTrialEnemy || enemy.isEndlessTrial || !enemy.dead) continue;
       const dist = Math.hypot(this.player.position.x - enemy.spawnX, this.player.position.z - enemy.spawnZ);
       if (dist > 40) {
         enemy.resetForBonfire(this.stats.worldLevel, this.stats.level);
       }
     }
     this.hud.showToast(`들판 몬스터 리스폰! [${label}]`, 'dodge');
+  }
+
+  _startEndlessTrialRound() {
+    if (this.activeTrial) {
+      this.hud.showToast('일일 성유물 도전이 진행 중입니다! 먼저 완료하세요.', 'warn');
+      return;
+    }
+    if (this.endlessTrial.active) {
+      this.hud.showToast(`이미 무한 시련 R${this.endlessTrial.currentRound} 진행 중입니다!`, 'warn');
+      return;
+    }
+
+    // Position player cleanly inside the eastern colosseum entrance facing arena center
+    const startX = ENDLESS_ARENA_CENTER.x + 18;
+    const startZ = ENDLESS_ARENA_CENTER.z;
+    this.player.position.set(startX, this.terrain.getGroundHeight(startX, startZ), startZ);
+    this.player.yaw = -Math.PI / 2;
+    this.cameraController.initialized = false;
+
+    this.endlessTrial.startNextRound();
   }
 
   _startArtifactTrial() {
@@ -1196,7 +1291,7 @@ class GameApp {
       this.player.restAtBonfire(bed.position);
       this.skillSystem.resetTransient();
       for (const enemy of this.enemies) {
-        if (!enemy.dynamicZoneId && !enemy.isTrialEnemy) {
+        if (!enemy.dynamicZoneId && !enemy.isTrialEnemy && !enemy.isEndlessTrial) {
           enemy.resetForBonfire(this.stats.worldLevel, this.stats.level);
         }
       }
@@ -1231,6 +1326,7 @@ class GameApp {
     if (this.dayNight) this.dayNight.reset();
     if (this.artifactSystem) this.artifactSystem.resetAll();
     this._cleanupActiveTrial();
+    if (this.endlessTrial) this.endlessTrial.resetAll();
     if (this.questSystem) this.questSystem.resetAll();
     if (this.npcManager) this.npcManager.refreshQuestVisuals();
     for (const poi of this.macro.pois || []) {
@@ -1265,6 +1361,7 @@ class GameApp {
       cameraSettings: this.cameraController.getInvertSettings(),
       questData: this.questSystem ? this.questSystem.serialize() : null,
       dayNight: this.dayNight ? this.dayNight.serialize() : null,
+      endlessTrial: this.endlessTrial ? this.endlessTrial.serialize() : null,
       ...this.interactables.serializeState(),
     });
   }
@@ -1349,6 +1446,22 @@ class GameApp {
       }
     }
 
+    // Step 21: Progress Active Endless Gauntlet Round!
+    if (enemy.isEndlessTrial && this.endlessTrial) {
+      this.endlessTrial.onEnemyKilled(enemy);
+      if (lvRes.levelsGained > 0) {
+        this.player.onLevelUp(lvRes.hpDelta);
+        this._syncAllEnemyScaling(false);
+        this.audio.playLevelUp();
+        this.hud.showToast(
+          `캐릭터 자동 레벨 업! Lv.${lvRes.newLevel} (HP ${this.stats.maxHp} · ATK ${this.stats.baseAtk} · +${lvRes.spGained || lvRes.levelsGained} SP)`,
+          'xp'
+        );
+      }
+      this._persistState();
+      return;
+    }
+
     if (enemy.isBoss) {
       const isFirstClear = !this.interactables.defeatedBosses.has(enemy.encounterId);
       this.interactables.markBossDefeated(enemy.encounterId);
@@ -1428,6 +1541,9 @@ class GameApp {
       }
       this.deathRespawnTimer = 2.4;
       this._cleanupActiveTrial();
+      if (this.endlessTrial && this.endlessTrial.active) {
+        this.endlessTrial.failRun('death');
+      }
       this.hud.setDeathVisible(true);
     }
   }
@@ -1468,6 +1584,9 @@ class GameApp {
         for (const enemy of this.enemies) {
           enemy.update(dt, this.player, (res) => this._onPlayerHitResult(res));
         }
+        if (this.endlessTrial) {
+          this.endlessTrial.update(dt, this.player.position);
+        }
       }
     }
 
@@ -1485,10 +1604,11 @@ class GameApp {
     this.regionManager.updateAnimatedProps(this.elapsedTime, dt);
 
     const zoneInfo = this.regionManager.getZoneAt(this.player.position.x, this.player.position.z);
-    const activeBoss = this.enemies.find((e) => e.isBoss && e.isEngaged());
+    const activeEndlessBoss = this.endlessTrial ? this.endlessTrial.getActiveBossTarget() : null;
+    const activeBoss = activeEndlessBoss || this.enemies.find((e) => e.isBoss && e.isEngaged());
 
     // Dynamic Boss Battle BGM overrides zone BGM smoothly!
-    const desiredBgm = activeBoss ? 'boss' : zoneInfo?.zone?.bgm || 'meadow';
+    const desiredBgm = activeBoss || this.endlessTrial?.active ? 'boss' : zoneInfo?.zone?.bgm || 'meadow';
     this.audio.setTargetTrack(desiredBgm);
     this.audio.update(dt);
     const bgmText = `♪ ${this.audio.getCurrentTrackLabel()}`;
@@ -1542,6 +1662,7 @@ class GameApp {
 
     const npcTarget = this.npcManager ? this.npcManager.getNearestTarget(this.player.position) : null;
     const nearest = npcTarget ? null : this.interactables.getNearestInteractable(this.player.position);
+    const endlessPreview = this.endlessTrial ? this.endlessTrial.getPreviewInfo() : null;
     const promptText =
       this._isAnyModalOpen() || this.player.dead
         ? null
@@ -1550,10 +1671,16 @@ class GameApp {
           : this.interactables.getPromptText(nearest, {
               trialActive: Boolean(this.activeTrial),
               trialsRemaining: this.artifactSystem?.dailyTrialsRemaining ?? 0,
+              endlessActive: endlessPreview?.active ?? false,
+              endlessRound: endlessPreview?.currentRound ?? 1,
+              endlessNextRound: endlessPreview?.currentRound ?? 1,
+              endlessBestRound: endlessPreview?.bestRound ?? 0,
+              endlessNextModeLabel: endlessPreview?.nextModeLabel ?? '승리하기',
             });
     this.hud.updateInteractPrompt(promptText);
     if (this.mobileControls) this.mobileControls.syncInteractPrompt(promptText);
 
+    this.hud.updateEndlessBar(this.endlessTrial ? this.endlessTrial.getHudState() : null);
     this.hud.updateBossBar(activeBoss || null);
 
     this.debugOverlay.update(rawDt || 0.016, {

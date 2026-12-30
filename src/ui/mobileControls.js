@@ -444,7 +444,9 @@ export class MobileControls {
       // Compact mobile label
       const short = promptText.includes('침대')
         ? '침대 수면'
-        : promptText.includes('도전 제단')
+        : promptText.includes('무한 시련')
+          ? '무한 시련'
+          : promptText.includes('도전 제단')
           ? '성유물 도전'
           : promptText.includes('점화하기')
           ? '화톳불 점화'

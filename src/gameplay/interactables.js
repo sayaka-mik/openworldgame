@@ -153,6 +153,14 @@ export class InteractableManager {
           this._createTrialAltar({ ...altar, type: 'trial_altar' }, y, palette, chunkKey)
         );
       }
+      for (const obelisk of poi.endlessObelisks || []) {
+        if (this.items.has(obelisk.id)) continue;
+        const y = this.terrain.getGroundHeight(obelisk.x, obelisk.z);
+        this.items.set(
+          obelisk.id,
+          this._createEndlessObelisk({ ...obelisk, type: 'endless_obelisk' }, y, palette, chunkKey)
+        );
+      }
     }
   }
 
@@ -455,6 +463,69 @@ export class InteractableManager {
     };
   }
 
+  _createEndlessObelisk(def, y, palette, regionKey) {
+    // Step 21: Tall Crimson-Gold Obsidian Obelisk marking the Endless Gauntlet entrance
+    const g = new THREE.Group();
+    g.position.set(def.x, y, def.z);
+    g.rotation.y = def.yaw || 0;
+
+    const obsidianMat = flatMat(0x231d29, { roughness: 0.55, metalness: 0.35 });
+    const goldMat = flatMat(0xe5b85c, { metalness: 0.6, roughness: 0.32 });
+    const crimsonCoreMat = flatMat(0xff4252, {
+      emissive: 0xff293e,
+      emissiveIntensity: 1.15,
+      roughness: 0.2,
+    });
+
+    const dais = new THREE.Mesh(new THREE.CylinderGeometry(1.75, 2.15, 0.45, 8), flatMat(palette.stoneDark));
+    dais.position.y = 0.22;
+    dais.receiveShadow = true;
+    g.add(dais);
+
+    const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.88, 3.6, 6), obsidianMat);
+    spire.position.y = 2.15;
+    spire.castShadow = true;
+    g.add(spire);
+
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.76, 0.82, 0.24, 6), goldMat);
+    band.position.y = 1.45;
+    g.add(band);
+
+    const crown = new THREE.Mesh(new THREE.OctahedronGeometry(0.54, 0), crimsonCoreMat);
+    crown.scale.set(0.85, 1.55, 0.85);
+    crown.position.y = 4.65;
+    g.add(crown);
+
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(1.18, 0.065, 6, 20),
+      new THREE.MeshBasicMaterial({
+        color: 0xff6b78,
+        transparent: true,
+        opacity: 0.82,
+      })
+    );
+    ring.rotation.x = Math.PI / 2.2;
+    ring.position.y = 4.6;
+    g.add(ring);
+
+    this.scene.add(g);
+
+    return {
+      ...def,
+      type: 'endless_obelisk',
+      regionKey,
+      position: new THREE.Vector3(def.x, y, def.z),
+      group: g,
+      animate: (time) => {
+        crown.rotation.y = time * 1.7;
+        crown.position.y = 4.65 + Math.sin(time * 2.8) * 0.18;
+        ring.rotation.z = -time * 1.15;
+        ring.rotation.y = time * 0.55;
+        ring.position.y = 4.6 + Math.sin(time * 2.8) * 0.12;
+      },
+    };
+  }
+
   getNearestInteractable(playerPos) {
     let best = null;
     let bestDist = PLAYER_CONFIG.INTERACT_RANGE;
@@ -494,6 +565,13 @@ export class InteractableManager {
       const rem = extra?.trialsRemaining ?? 3;
       if (rem <= 0) return `${item.name} — 오늘 도전 횟수 소진 (내일 아침 3/3 충전)`;
       return `${item.name} — 일일 성유물 도전 시작 (${rem}/3회 남음)`;
+    }
+    if (item.type === 'endless_obelisk') {
+      if (extra?.endlessActive) return `${item.name} — 무한 시련 R${extra.endlessRound} 진행 중!`;
+      const nextR = extra?.endlessNextRound ?? 1;
+      const bestR = extra?.endlessBestRound ?? 0;
+      const modeLbl = extra?.endlessNextModeLabel || '승리하기';
+      return `${item.name} — Round ${nextR} 시작 (${modeLbl} · 최고 R${bestR})`;
     }
     return null;
   }

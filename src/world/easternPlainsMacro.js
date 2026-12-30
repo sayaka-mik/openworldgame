@@ -165,6 +165,17 @@ export const EASTERN_PLAINS_MACRO = {
         [26, 355, 2.4],
       ],
     },
+    // Step 21: West path from Central Village Plaza to the Endless Trial Colosseum
+    {
+      id: 'village_to_endless_colosseum',
+      width: 6.0,
+      corridorWidth: 22,
+      points: [
+        [-26, 355, 2.4],
+        [-48, 342, 2.4],
+        [-82, 342, 2.4],
+      ],
+    },
   ],
 
   // Walkable Arched Wooden Bridges spanning the river
@@ -635,6 +646,44 @@ export const EASTERN_PLAINS_MACRO = {
         { type: 'pillar', x: 58, z: -520, height: 5.4, scale: 1.1 },
         { type: 'pillar', x: 22, z: -536, height: 4.2, scale: 1.05 },
         { type: 'pillar', x: 58, z: -536, height: 4.2, scale: 1.05 },
+      ],
+    },
+    // Step 21: Endless Gauntlet Colosseum Arena (flat 60u-wide circular arena west of town)
+    {
+      id: 'endless_trial_colosseum',
+      name: '무한 시련의 투기장',
+      zoneRadius: 38,
+      x: -82,
+      z: 342,
+      padRadius: 30,
+      padBlend: 24,
+      targetY: 2.4,
+      clearRadius: 42,
+      bgm: 'cliffs',
+      mapIcon: 'boss',
+      endlessObelisks: [
+        {
+          id: 'obelisk_endless_trial',
+          name: '무한 시련의 비석',
+          x: -52,
+          z: 342,
+          yaw: Math.PI / 2,
+        },
+      ],
+      props: [
+        // 8 symmetrical perimeter stone pillars (radius 29u around (-82, 342))
+        { type: 'pillar', x: -82, z: 313, height: 6.2, scale: 1.18 },
+        { type: 'pillar', x: -82, z: 371, height: 6.2, scale: 1.18 },
+        { type: 'pillar', x: -111, z: 342, height: 6.2, scale: 1.18 },
+        { type: 'pillar', x: -61.5, z: 321.5, height: 5.4, scale: 1.1 },
+        { type: 'pillar', x: -61.5, z: 362.5, height: 5.4, scale: 1.1 },
+        { type: 'pillar', x: -102.5, z: 321.5, height: 5.4, scale: 1.1 },
+        { type: 'pillar', x: -102.5, z: 362.5, height: 5.4, scale: 1.1 },
+        { type: 'pillar', x: -53, z: 334, height: 4.8, scale: 1.05 },
+        { type: 'pillar', x: -53, z: 350, height: 4.8, scale: 1.05 },
+        // Entrance braziers flanking the Trial Obelisk
+        { type: 'brazier', x: -55, z: 336, scale: 1.05 },
+        { type: 'brazier', x: -55, z: 348, scale: 1.05 },
       ],
     },
   ],

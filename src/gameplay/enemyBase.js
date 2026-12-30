@@ -91,6 +91,9 @@ export class EnemyBase {
     this.state = 'IDLE'; // IDLE | CHASE | RETURN | WINDUP | ACTIVE | RECOVERY | STAGGER | STUN | DEAD
     this.stateTimer = 0;
     this.attackCooldown = 0.4;
+    this.trialCdMult = 1.0;
+    this.trialWindupMult = 1.0;
+    this.handlesOwnTrialTempo = false;
     this.hitFlashTimer = 0;
     this.dead = false;
     this.animTime = 0;
@@ -173,6 +176,14 @@ export class EnemyBase {
 
   applyWorldLevel(worldLevel, refillHp = true, playerLevel = 1) {
     this.applyScaling(worldLevel, playerLevel, refillHp);
+  }
+
+  /**
+   * Step 21: Speeds up attack cooldowns & windup tempo inside Endless Trial.
+   */
+  applyTrialTempo(cdMult = 0.72, windupMult = 0.88) {
+    this.trialCdMult = Math.max(0.45, Math.min(1.0, cdMult));
+    this.trialWindupMult = Math.max(0.65, Math.min(1.0, windupMult));
   }
 
   getScaledAttackDamage(multiplier = 1.0) {
@@ -577,7 +588,8 @@ export class EnemyBase {
     }
 
     if (this.attackCooldown > 0) {
-      this.attackCooldown = Math.max(0, this.attackCooldown - stepDt);
+      const cdDt = !this.handlesOwnTrialTempo ? stepDt / (this.trialCdMult || 1.0) : stepDt;
+      this.attackCooldown = Math.max(0, this.attackCooldown - cdDt);
     }
 
     if (this.state === 'FREEZE') {
@@ -614,7 +626,11 @@ export class EnemyBase {
       }
     } else {
       this.stunHalo.visible = false;
-      this.updateBehavior(stepDt, player, onPlayerHitResult);
+      const behaviorDt =
+        !this.handlesOwnTrialTempo && this.state === 'WINDUP'
+          ? stepDt / (this.trialWindupMult || 1.0)
+          : stepDt;
+      this.updateBehavior(behaviorDt, player, onPlayerHitResult);
     }
 
     this.position.y = this.terrain.getHeight(this.position.x, this.position.z);

@@ -46,6 +46,15 @@ export class HUD {
     this.bossHpNum = document.getElementById('boss-hp-num');
     this.bossHpFill = document.getElementById('boss-hp-fill');
 
+    // Step 21: Endless Gauntlet Top-Center Bar & Out-of-Bounds Warning
+    this.endlessBar = document.getElementById('endless-bar');
+    this.endlessRoundBadge = document.getElementById('endless-round-badge');
+    this.endlessModeText = document.getElementById('endless-mode-text');
+    this.endlessRemainText = document.getElementById('endless-remain-text');
+    this.endlessBestText = document.getElementById('endless-best-text');
+    this.endlessOobWarn = document.getElementById('endless-oob-warn');
+    this.lastEndlessKey = '';
+
     this.interactPrompt = document.getElementById('interact-prompt');
     this.interactPromptText = document.getElementById('interact-prompt-text');
     this.deathOverlay = document.getElementById('death-overlay');
@@ -375,7 +384,7 @@ export class HUD {
   }
 
   updateBossBar(boss) {
-    if (!boss || !boss.isEngaged()) {
+    if (!boss || (!boss.isEndlessTrial && !boss.isEngaged()) || boss.dead) {
       this.bossBar.classList.add('hidden');
       document.body.classList.remove('boss-active');
       return;
@@ -386,6 +395,52 @@ export class HUD {
     this.bossHpNum.textContent = `${Math.ceil(boss.hp)} / ${boss.maxHp}`;
     const pct = Math.max(0, Math.min(100, (boss.hp / boss.maxHp) * 100));
     this.bossHpFill.style.width = `${pct}%`;
+  }
+
+  updateEndlessBar(state) {
+    if (!this.endlessBar) return;
+    if (!state) {
+      if (this.lastEndlessKey !== 'off') {
+        this.lastEndlessKey = 'off';
+        this.endlessBar.classList.add('hidden');
+        if (this.endlessOobWarn) this.endlessOobWarn.classList.add('hidden');
+        document.body.classList.remove('endless-active');
+      }
+      return;
+    }
+
+    const secInt = Math.ceil(state.timeLeft || 0);
+    const oobRem = state.oobTimer > 0.05 ? Math.max(0, state.oobMax - state.oobTimer).toFixed(1) : '';
+    const key = `${state.round}:${state.mode}:${secInt}:${state.aliveCount}/${state.totalEnemies}:${state.bestRound}:${oobRem}`;
+    if (key === this.lastEndlessKey) return;
+    this.lastEndlessKey = key;
+
+    document.body.classList.add('endless-active');
+    this.endlessBar.classList.remove('hidden');
+    this.endlessRoundBadge.textContent = `⚔ 무한 시련 R${state.round}`;
+
+    if (state.mode === 'time_attack') {
+      const mm = String(Math.floor(secInt / 60)).padStart(2, '0');
+      const ss = String(secInt % 60).padStart(2, '0');
+      this.endlessModeText.textContent = `타임어택 ${mm}:${ss}`;
+      this.endlessModeText.classList.add('is-timer');
+      this.endlessModeText.classList.toggle('urgent', secInt <= 30);
+    } else {
+      this.endlessModeText.textContent = '승리하기';
+      this.endlessModeText.classList.remove('is-timer', 'urgent');
+    }
+
+    this.endlessRemainText.textContent = `남은 적 ${state.aliveCount}/${state.totalEnemies}`;
+    this.endlessBestText.textContent = `최고 R${state.bestRound}`;
+
+    if (this.endlessOobWarn) {
+      if (oobRem) {
+        this.endlessOobWarn.textContent = `⚠ 시련 구역 이탈! ${oobRem}초 내 복귀하세요`;
+        this.endlessOobWarn.classList.remove('hidden');
+      } else {
+        this.endlessOobWarn.classList.add('hidden');
+      }
+    }
   }
 
   updateDayNight(phaseInfo, dailySummary) {

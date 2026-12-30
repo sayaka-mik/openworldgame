@@ -351,12 +351,13 @@ export class PlayerStats {
     return delta;
   }
 
-  addDrops(dropsObj) {
+  addDrops(dropsObj, applyWorldMult = true) {
     const gained = {};
     if (!dropsObj) return gained;
+    const mult = applyWorldMult ? this.rewardMultiplier : 1;
     for (const [matKey, baseQty] of Object.entries(dropsObj)) {
       if (!(matKey in this.materials) || baseQty <= 0) continue;
-      const qty = Math.max(1, Math.round(baseQty * this.rewardMultiplier));
+      const qty = Math.max(1, Math.round(baseQty * mult));
       this.materials[matKey] += qty;
       gained[matKey] = qty;
     }

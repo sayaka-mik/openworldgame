@@ -3433,3 +3433,70 @@ body.top-hud-collapsed .hud-collapsed-dock {
     font-size: 12px;
   }
 }
+
+/* ============================================================================
+   Step 21: Endless Gauntlet (무한 시련) Top-Center Status Bar & OOB Warning
+   ============================================================================ */
+body.endless-active #hud-compass {
+  display: none !important;
+}
+
+.endless-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, rgba(32, 14, 22, 0.88), rgba(16, 18, 28, 0.88));
+  border: 1px solid rgba(255, 96, 112, 0.55);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.42), 0 0 14px rgba(255, 68, 92, 0.22);
+  font-size: 12px;
+  font-weight: 700;
+  color: #f6edf0;
+  white-space: nowrap;
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.endless-badge {
+  color: #ff7b8a;
+  letter-spacing: 0.02em;
+}
+
+.endless-mode.is-timer {
+  color: #ffd570;
+}
+
+.endless-mode.is-timer.urgent {
+  color: #ff5c66;
+}
+
+.endless-remain {
+  color: #eef5f8;
+}
+
+.endless-best {
+  color: #b7c4d0;
+  font-size: 11px;
+}
+
+.endless-sep {
+  opacity: 0.45;
+}
+
+.endless-oob-warn {
+  margin-top: 2px;
+  padding: 5px 14px;
+  border-radius: 8px;
+  background: rgba(168, 24, 34, 0.9);
+  border: 1px solid rgba(255, 138, 148, 0.85);
+  color: #fff3f4;
+  font-size: 12.5px;
+  font-weight: 800;
+  box-shadow: 0 6px 18px rgba(160, 18, 28, 0.45);
+  pointer-events: none;
+}
+
+body.endless-active .boss-bar {
+  margin-top: 4px;
+}

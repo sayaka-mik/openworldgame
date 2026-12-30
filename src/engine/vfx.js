@@ -313,6 +313,56 @@ export class VFXManager {
       fillMesh = new THREE.Mesh(fillGeom, fillMat);
       fillMesh.scale.set(1, 1, 0.05);
       group.add(fillMesh);
+    } else if (kind === 'ring') {
+      const innerR = Math.max(0.2, params.innerRadius ?? 4.5);
+      const outerR = Math.max(innerR + 0.5, params.outerRadius ?? 10.0);
+      const outerBorderGeom = new THREE.RingGeometry(outerR - 0.22, outerR, 36);
+      outerBorderGeom.rotateX(-Math.PI / 2);
+      group.add(new THREE.Mesh(outerBorderGeom, borderMat));
+
+      const innerBorderGeom = new THREE.RingGeometry(innerR, innerR + 0.22, 36);
+      innerBorderGeom.rotateX(-Math.PI / 2);
+      group.add(new THREE.Mesh(innerBorderGeom, borderMat));
+
+      const ringFillGeom = new THREE.RingGeometry(innerR, outerR, 36);
+      ringFillGeom.rotateX(-Math.PI / 2);
+      fillMesh = new THREE.Mesh(ringFillGeom, fillMat);
+      fillMesh.position.y = 0.02;
+      group.add(fillMesh);
+    } else if (kind === 'cross') {
+      const w = params.width ?? 2.2;
+      const l = params.length ?? 13.0;
+      const baseMat = new THREE.MeshBasicMaterial({
+        color: 0xc76bff,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.24,
+        depthWrite: false,
+      });
+      const armAGeom = new THREE.PlaneGeometry(w, l * 2);
+      armAGeom.rotateX(-Math.PI / 2);
+      group.add(new THREE.Mesh(armAGeom, baseMat));
+
+      const armBGeom = new THREE.PlaneGeometry(l * 2, w);
+      armBGeom.rotateX(-Math.PI / 2);
+      group.add(new THREE.Mesh(armBGeom, baseMat));
+
+      fillMat.color.setHex(0xd478ff);
+      fillMesh = new THREE.Group();
+      const fillAGeom = new THREE.PlaneGeometry(w * 0.88, l * 2);
+      fillAGeom.rotateX(-Math.PI / 2);
+      const fillA = new THREE.Mesh(fillAGeom, fillMat);
+      fillA.position.y = 0.02;
+      fillMesh.add(fillA);
+
+      const fillBGeom = new THREE.PlaneGeometry(l * 2, w * 0.88);
+      fillBGeom.rotateX(-Math.PI / 2);
+      const fillB = new THREE.Mesh(fillBGeom, fillMat);
+      fillB.position.y = 0.025;
+      fillMesh.add(fillB);
+
+      fillMesh.scale.set(0.08, 1, 0.08);
+      group.add(fillMesh);
     }
 
     this.scene.add(group);
@@ -325,7 +375,7 @@ export class VFXManager {
         group.position.set(x, y, z);
         if (kind === 'sector') {
           group.rotation.y = yaw - Math.PI / 2;
-        } else if (kind === 'rect') {
+        } else if (kind === 'rect' || kind === 'cross') {
           group.rotation.y = yaw;
         }
       },
@@ -333,6 +383,10 @@ export class VFXManager {
         const t = Math.max(0.05, Math.min(1, p));
         if (kind === 'rect') {
           fillMesh.scale.set(1, 1, t);
+        } else if (kind === 'ring') {
+          // Ring fills by pulsing opacity from 0.16 -> 0.72 so inner safe zone stays crystal clear!
+          fillMat.opacity = 0.16 + t * 0.56;
+          return;
         } else {
           fillMesh.scale.set(t, 1, t);
         }
