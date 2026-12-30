@@ -17,7 +17,7 @@ export class BossWardenEnemy extends EnemyBase {
         name: '절벽의 수호자',
         isBoss: true,
         level: spawnCfg.level ?? 8,
-        baseHp: 140,
+        baseHp: 310,
         baseAtk: 16,
         baseXp: 320,
         drops: { giantCore: 2 },

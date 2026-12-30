@@ -274,9 +274,10 @@ class GameApp {
           enemy.resetForBonfire(newWl, this.stats.level);
         }
         this._persistState();
+        const wlCfg = this.stats.worldLevelConfig;
         const verb = delta > 0 ? '상승' : '하락';
         this.hud.showToast(
-          `월드 등급 WL ${newWl} ${verb}! (적 Lv +${this.stats.enemyLevelBonus}, 보상 ${Math.round(this.stats.rewardMultiplier * 100)}%, 희귀도 +${this.stats.rarityBonusPct}%)`,
+          `월드 등급 WL ${newWl}/8 ${verb}! (적 HP ×${wlCfg.hpMult}, 보상 ${Math.round(wlCfg.rewardMult * 100)}%, 희귀도 +${wlCfg.rarityBonusPct}%)`,
           delta > 0 ? 'xp' : ''
         );
       },

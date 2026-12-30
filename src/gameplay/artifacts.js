@@ -130,10 +130,14 @@ function pickFrom(arr, rng) {
 }
 
 function rollRarityForWorldLevel(worldLevel = 0, rng = Math.random) {
-  const wl = Math.max(0, Math.floor(worldLevel || 0));
-  const leg = Math.min(0.42, 0.03 + wl * 0.055);
-  const epic = Math.min(0.38, 0.11 + wl * 0.065);
-  const rare = Math.max(0.16, 0.30 + Math.min(wl, 2) * 0.02 - Math.max(0, wl - 2) * 0.04);
+  // Smoothly scales across Step 20 WL 0 ~ WL 8:
+  // WL 0: Norm 56% / Rare 30% / Epic 11% / Leg 3%
+  // WL 4: Norm 24% / Rare 31% / Epic 27% / Leg 18%
+  // WL 8: Norm  4% / Rare 18% / Epic 36% / Leg 42%
+  const wl = Math.max(0, Math.min(8, Math.floor(worldLevel || 0)));
+  const leg = Math.min(0.42, 0.03 + wl * 0.04875);
+  const epic = Math.min(0.36, 0.11 + wl * 0.03125);
+  const rare = Math.max(0.18, 0.30 - wl * 0.015);
   const norm = Math.max(0.04, 1 - leg - epic - rare);
 
   const r = rng();

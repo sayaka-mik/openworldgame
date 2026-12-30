@@ -18,7 +18,7 @@ export class RuinConstructEnemy extends EnemyBase {
         ...spawnCfg,
         name: '유적 파수꾼',
         level: spawnCfg.level ?? 6,
-        baseHp: 135,
+        baseHp: 165,
         baseAtk: 17,
         baseXp: 165,
         drops: { raiderMark: 3 },

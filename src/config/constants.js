@@ -50,15 +50,35 @@ export const COMBAT_CONFIG = {
 
 export const PROGRESSION_CONFIG = {
   MAX_CHAR_LEVEL: 90,
+  MAX_WORLD_LEVEL: 8,
   BASE_MAX_HP: 100,
   HP_PER_LEVEL: 25,
   BASE_ATK: 20,
   ATK_PER_LEVEL: 5,
   MAX_SKILL_LEVEL: 10,
-  WORLD_LEVEL_ENEMY_BONUS: 5,
-  WORLD_LEVEL_REWARD_MULT: 0.5, // +50% XP & drops per WL
-  WORLD_LEVEL_RARITY_BONUS: 0.25, // +25% artifact rarity & enhance mat bonus per WL (Step 16 ready)
 };
+
+/**
+ * Step 20: Same-Level World Level Table (WL 0 ~ WL 8)
+ * WL acts as a player-tunable Field Difficulty & Farming Dial (HP multiplier + gentle ATK + sane rewards)
+ * rather than inflating enemy levels to Lv.256 or breaking the material economy!
+ */
+export const WORLD_LEVEL_TABLE = [
+  { wl: 0, lvBonus: 0, hpMult: 1.0,  atkMult: 1.00, rewardMult: 1.00, rarityBonusPct: 0,   rec: '입문 · 노성유물 / 재기용' },
+  { wl: 1, lvBonus: 1, hpMult: 1.5,  atkMult: 1.10, rewardMult: 1.25, rarityBonusPct: 20,  rec: '+3 노말~레어' },
+  { wl: 2, lvBonus: 2, hpMult: 2.2,  atkMult: 1.20, rewardMult: 1.55, rarityBonusPct: 40,  rec: '+5 안전강 레어~에픽' },
+  { wl: 3, lvBonus: 3, hpMult: 3.2,  atkMult: 1.30, rewardMult: 1.90, rarityBonusPct: 65,  rec: '+6~+7 에픽 2세트' },
+  { wl: 4, lvBonus: 4, hpMult: 4.6,  atkMult: 1.40, rewardMult: 2.30, rarityBonusPct: 90,  rec: '+8~+9 에픽/전설' },
+  { wl: 5, lvBonus: 5, hpMult: 6.5,  atkMult: 1.50, rewardMult: 2.75, rarityBonusPct: 120, rec: '+10~+11 전설 2세트' },
+  { wl: 6, lvBonus: 6, hpMult: 9.0,  atkMult: 1.60, rewardMult: 3.25, rarityBonusPct: 150, rec: '+12~+13 전설 고강' },
+  { wl: 7, lvBonus: 7, hpMult: 12.5, atkMult: 1.70, rewardMult: 3.80, rarityBonusPct: 185, rec: '+14 준종결 전설' },
+  { wl: 8, lvBonus: 8, hpMult: 17.0, atkMult: 1.80, rewardMult: 4.40, rarityBonusPct: 220, rec: '극한 필드 파밍 (MAX)' },
+];
+
+export function getWorldLevelConfig(worldLevel = 0) {
+  const idx = Math.max(0, Math.min(PROGRESSION_CONFIG.MAX_WORLD_LEVEL, Math.floor(worldLevel || 0)));
+  return WORLD_LEVEL_TABLE[idx];
+}
 
 export const SP_CONFIG = {
   START_SP: 1,
@@ -108,8 +128,11 @@ export const SKILL_ENERGY_CONFIG = {
 };
 
 export const ENEMY_SCALING_CONFIG = {
-  HP_PER_LEVEL: 0.35, // HP = baseHP * (1 + (Lv - 1) * 0.35)
-  ATK_PER_LEVEL: 0.22, // ATK = baseATK * (1 + (Lv - 1) * 0.22)
+  HP_POWER_EXP: 1.32,   // Smooth polynomial HP curve matching player [Lv ATK * Skill] growth
+  HP_POWER_COEFF: 0.42, // levelHpScale = 1 + (Lv^1.32 - 1) * 0.42
+  ATK_PER_LEVEL: 0.34,  // Tracks player rawMaxHp linearly so same-level hits feel crisp & fair
+  XP_PER_LEVEL: 0.16,
+  MAX_ENEMY_LEVEL: 99,
 };
 
 export function getCharLevelRequiredXp(level) {

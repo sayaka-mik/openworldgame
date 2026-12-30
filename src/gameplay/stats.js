@@ -4,6 +4,7 @@ import {
   PROGRESSION_CONFIG,
   SP_CONFIG,
   getCharLevelRequiredXp,
+  getWorldLevelConfig,
 } from '../config/constants.js';
 
 export const MATERIAL_LABELS = {
@@ -161,7 +162,11 @@ export class PlayerStats {
     this.levelXp = saved?.levelXp ?? 0;
     this.xp = saved?.xp ?? 0; // Cumulative XP counter (display/telemetry)
     this.ascensionRank = saved?.ascensionRank ?? 0;
-    this.worldLevel = saved?.worldLevel ?? 0;
+    // Step 20: Safe migration — clamp legacy WL > 8 (e.g. WL 40) cleanly to MAX_WORLD_LEVEL (8)
+    this.worldLevel = Math.max(
+      0,
+      Math.min(PROGRESSION_CONFIG.MAX_WORLD_LEVEL, Math.floor(saved?.worldLevel ?? 0))
+    );
     this.totalKills = saved?.totalKills ?? 0;
 
     this.materials = {
@@ -272,16 +277,20 @@ export class PlayerStats {
     return SKILL_ORDER.reduce((sum, key) => sum + (this.skills[key] || 1), 0);
   }
 
+  get worldLevelConfig() {
+    return getWorldLevelConfig(this.worldLevel);
+  }
+
   get rewardMultiplier() {
-    return 1 + this.worldLevel * PROGRESSION_CONFIG.WORLD_LEVEL_REWARD_MULT;
+    return this.worldLevelConfig.rewardMult;
   }
 
   get rarityBonusPct() {
-    return Math.round(this.worldLevel * PROGRESSION_CONFIG.WORLD_LEVEL_RARITY_BONUS * 100);
+    return this.worldLevelConfig.rarityBonusPct;
   }
 
   get enemyLevelBonus() {
-    return this.worldLevel * PROGRESSION_CONFIG.WORLD_LEVEL_ENEMY_BONUS;
+    return this.worldLevelConfig.lvBonus;
   }
 
   getDerived() {
@@ -420,8 +429,11 @@ export class PlayerStats {
   }
 
   increaseWorldLevel() {
+    if (this.worldLevel >= PROGRESSION_CONFIG.MAX_WORLD_LEVEL) {
+      return { ok: false, worldLevel: this.worldLevel };
+    }
     this.worldLevel += 1;
-    return this.worldLevel;
+    return { ok: true, worldLevel: this.worldLevel };
   }
 
   decreaseWorldLevel() {

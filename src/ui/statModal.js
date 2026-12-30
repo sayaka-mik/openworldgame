@@ -1,3 +1,4 @@
+import { PROGRESSION_CONFIG } from '../config/constants.js';
 import { MATERIAL_LABELS, SKILL_META, SKILL_ORDER, getSkillSpec } from '../gameplay/stats.js';
 import {
   ARTIFACT_HARD_CAPS,
@@ -99,9 +100,9 @@ export class StatModal {
     });
 
     this.wlUpBtn.addEventListener('click', () => {
-      const newWl = this.stats.increaseWorldLevel();
-      if (this.callbacks.onWorldLevelChanged) {
-        this.callbacks.onWorldLevelChanged(newWl, 1);
+      const res = this.stats.increaseWorldLevel();
+      if (res.ok && this.callbacks.onWorldLevelChanged) {
+        this.callbacks.onWorldLevelChanged(res.worldLevel, 1);
       }
       this.render();
     });
@@ -277,13 +278,17 @@ export class StatModal {
         : '돌파 조건 미달';
     }
 
-    // World Level panel
-    this.wlBadgeEl.textContent = `WL ${s.worldLevel}`;
+    // World Level panel (Step 20: WL 0 ~ 8 Same-Level Difficulty & Farming Dial)
+    const maxWl = PROGRESSION_CONFIG.MAX_WORLD_LEVEL;
+    const wlCfg = s.worldLevelConfig;
+    this.wlBadgeEl.textContent = s.worldLevel >= maxWl ? `WL ${s.worldLevel} / ${maxWl} (MAX)` : `WL ${s.worldLevel} / ${maxWl}`;
     this.wlDownBtn.disabled = s.worldLevel <= 0;
-    const rewardPct = Math.round(s.rewardMultiplier * 100);
+    this.wlUpBtn.disabled = s.worldLevel >= maxWl;
+    this.wlUpBtn.textContent = s.worldLevel >= maxWl ? '최대 등급 (MAX)' : '등급 올리기 (+1)';
+    const rewardPct = Math.round(wlCfg.rewardMult * 100);
     this.wlDescEl.innerHTML =
-      `플레이어 Lv 연동 적 <strong>+${s.enemyLevelBonus}</strong> · XP/드랍 <strong>${rewardPct}%</strong> · 희귀도 <strong>+${s.rarityBonusPct}%</strong><br>` +
-      `<span style="color:#a6b4bf;">1단계마다 적 레벨 ±5, 보상 ±50%, 성유물 희귀도 ±25% (즉시 반영)</span>`;
+      `동렙 보정 <strong>+${wlCfg.lvBonus}</strong> · 적 HP <strong>×${wlCfg.hpMult}</strong> · ATK <strong>×${wlCfg.atkMult.toFixed(1)}</strong> · 보상 <strong>${rewardPct}%</strong> · 희귀도 <strong>+${wlCfg.rarityBonusPct}%</strong><br>` +
+      `<span style="color:#a6b4bf;">권장 세팅: ${wlCfg.rec} (성유물 파괴 시 WL을 낮춰 즉시 재기 가능)</span>`;
   }
 
   _renderArtifactsTab() {

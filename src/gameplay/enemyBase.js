@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import {
   COMBAT_CONFIG,
   ENEMY_SCALING_CONFIG,
-  PROGRESSION_CONFIG,
+  getWorldLevelConfig,
 } from '../config/constants.js';
 
 export function wrapAngle(a) {
@@ -127,28 +127,40 @@ export class EnemyBase {
   buildModel() {}
 
   /**
-   * Step 15: Player-Level-Synced Enemy Scaling:
-   *   Final Lv = Math.max(baseLevel, playerLevel + zoneLevelOffset + worldLevel * 5)
-   *   Zone offsets: Pond/Plains 0, East Hill/Camp +1, Ancient Ruins +2, North Fortress Boss +3.
+   * Step 20: Same-Level Enemy Scaling + WL 0~8 Difficulty Dial:
+   *   finalLv = min(99, max(baseLevel, playerLevel + zoneLevelOffset + wlCfg.lvBonus))
+   *   maxHp   = baseHp  * (1 + (finalLv^1.32 - 1) * 0.42) * wlCfg.hpMult
+   *   atk     = baseAtk * (1 + (finalLv - 1) * 0.34)      * wlCfg.atkMult
+   * Supports optional `overrides` ({ forcedLevel, hpMult, atkMult }) for Step 21 Endless Trial!
    */
-  applyScaling(worldLevel = 0, playerLevel = 1, refillHp = true) {
-    const wl = Math.max(0, worldLevel || 0);
+  applyScaling(worldLevel = 0, playerLevel = 1, refillHp = true, overrides = null) {
+    const wlCfg = getWorldLevelConfig(worldLevel);
     const pLv = Math.max(1, Math.floor(playerLevel || 1));
     const prevMaxHp = Math.max(1, this.maxHp);
     const hpRatio = this.hp / prevMaxHp;
 
-    this.level = Math.max(
-      this.baseLevel,
-      pLv + this.zoneLevelOffset + wl * PROGRESSION_CONFIG.WORLD_LEVEL_ENEMY_BONUS
-    );
-    const lvOffset = Math.max(0, this.level - 1);
-    const hpMult = 1 + lvOffset * ENEMY_SCALING_CONFIG.HP_PER_LEVEL;
-    const atkMult = 1 + lvOffset * ENEMY_SCALING_CONFIG.ATK_PER_LEVEL;
+    const computedLv = overrides?.forcedLevel
+      ? Math.max(1, Math.floor(overrides.forcedLevel))
+      : Math.min(
+          ENEMY_SCALING_CONFIG.MAX_ENEMY_LEVEL,
+          Math.max(this.baseLevel, pLv + this.zoneLevelOffset + wlCfg.lvBonus)
+        );
+    this.level = computedLv;
 
-    this.maxHp = Math.round(this.baseHp * hpMult);
-    this.attackDamage = Math.round(this.baseAtk * atkMult);
-    this.xpReward = Math.round(
-      this.baseXp * (1 + lvOffset * 0.14) * (1 + wl * PROGRESSION_CONFIG.WORLD_LEVEL_REWARD_MULT)
+    const lvOffset = Math.max(0, this.level - 1);
+    const levelHpScale =
+      1 + (Math.pow(this.level, ENEMY_SCALING_CONFIG.HP_POWER_EXP) - 1) * ENEMY_SCALING_CONFIG.HP_POWER_COEFF;
+    const levelAtkScale = 1 + lvOffset * ENEMY_SCALING_CONFIG.ATK_PER_LEVEL;
+
+    const hpMult = overrides?.hpMult ?? wlCfg.hpMult;
+    const atkMult = overrides?.atkMult ?? wlCfg.atkMult;
+    const rewardMult = overrides?.rewardMult ?? wlCfg.rewardMult;
+
+    this.maxHp = Math.max(1, Math.round(this.baseHp * levelHpScale * hpMult));
+    this.attackDamage = Math.max(1, Math.round(this.baseAtk * levelAtkScale * atkMult));
+    this.xpReward = Math.max(
+      1,
+      Math.round(this.baseXp * (1 + lvOffset * ENEMY_SCALING_CONFIG.XP_PER_LEVEL) * rewardMult)
     );
 
     if (refillHp || this.state === 'IDLE') {
